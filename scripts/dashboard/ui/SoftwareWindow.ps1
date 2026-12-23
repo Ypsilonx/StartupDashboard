@@ -1,6 +1,6 @@
 # Okno Software se seznamem aktualizací, jejich kontrolou a výsledkem.
 # Načítá se přes dot-sourcing ze StartupDashboard.ps1 a sdílí s ním proměnné.
-# Práce na pozadí je v SoftwareJobs.ps1.
+# Práce na pozadí je v SoftwareJobs.ps1, dotazy před aktualizací v SoftwareUpgradeFlow.ps1.
 
 # Velikost okna a šířky sloupců - uprav podle vlastního vkusu (sloupec Aplikace vyplní zbytek).
 $script:SoftwareWindowSize = New-Object System.Drawing.Size(1260, 720)
@@ -252,8 +252,10 @@ function Add-SoftwareRow {
             'Warning' { [System.Drawing.Color]::DarkOrange }
             default { [System.Drawing.Color]::IndianRed }
         }
-        $row.Cells['LogAction'] = New-Object System.Windows.Forms.DataGridViewButtonCell
-        $row.Cells['LogAction'].Value = 'Log'
+        if ($result.LogPath -ne '') {
+            $row.Cells['LogAction'] = New-Object System.Windows.Forms.DataGridViewButtonCell
+            $row.Cells['LogAction'].Value = 'Log'
+        }
     }
 }
 
@@ -356,18 +358,7 @@ function Invoke-SoftwareRowAction {
         return
     }
 
-    if ($null -ne $script:SoftwareState.Job) {
-        return
-    }
-
-    $confirm = [System.Windows.Forms.MessageBox]::Show(
-        $script:SoftwareState.Window.Form,
-        ('Spustit upgrade pro "{0}"?' -f $item.Name),
-        'Software',
-        [System.Windows.Forms.MessageBoxButtons]::YesNo,
-        [System.Windows.Forms.MessageBoxIcon]::Question
-    )
-    if ($confirm -eq [System.Windows.Forms.DialogResult]::Yes) {
-        Start-SoftwareUpgradeJob -Item $item
+    if ($null -eq $script:SoftwareState.Job) {
+        Start-SoftwareCheckJob -Item $item
     }
 }

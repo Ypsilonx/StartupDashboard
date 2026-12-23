@@ -20,7 +20,7 @@ Osobní startup dashboard. Aktuální milník: spolehlivé aktualizace přes win
 
 ## Rozpracováno
 
-- Větev `rozdeleni-a-kontroly-winget`, plán `docs/plans/2026-12-23-rozdeleni-a-kontroly-winget.md`. Hotové tasky 1–5 (rozdělení na `modules/` a `ui/`, modul Winget s testy, kontroly WingetChecks, okno Software na pozadí), dál task 6.
+- Větev `rozdeleni-a-kontroly-winget`, plán `docs/plans/2026-12-23-rozdeleni-a-kontroly-winget.md`. Hotové tasky 1–6 (rozdělení na `modules/` a `ui/`, modul Winget s testy, kontroly WingetChecks, okno Software na pozadí, dialog u běžící aplikace). Zbývá vyzkoušet zavření a aktualizaci TickTicku a task 7.
 
 ## Další krok
 

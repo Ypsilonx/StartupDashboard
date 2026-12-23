@@ -16,6 +16,7 @@ Add-Type -AssemblyName System.Drawing
 # $statusLabel, $script:Palette...). Na pořadí záleží: panely používají prvky vytvořené dřív.
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\Theme.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareJobs.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareUpgradeFlow.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareWindow.ps1')
 
 $localConfigPath = Join-Path -Path $PSScriptRoot -ChildPath 'DashboardConfig.local.json'
