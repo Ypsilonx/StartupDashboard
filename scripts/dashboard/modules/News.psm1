@@ -89,6 +89,20 @@ function Get-NewsFeedItems {
 
     $items = New-Object System.Collections.Generic.List[object]
 
+    # Stahuje se souběžně, jinak by jeden pomalý server zdržel všechny ostatní zdroje.
+    $responses = @($Feeds | ForEach-Object -ThrottleLimit 8 -Parallel {
+        $result = @{ Url = [string]$_.url; Content = ''; Error = '' }
+        if (-not [string]::IsNullOrWhiteSpace($result.Url)) {
+            try {
+                $result.Content = (Invoke-WebRequest -Uri $result.Url -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop).Content
+            }
+            catch {
+                $result.Error = $_.Exception.Message
+            }
+        }
+        $result
+    })
+
     foreach ($feed in $Feeds) {
         $sourceName = [string]$feed.name
         $url = [string]$feed.url
@@ -98,7 +112,11 @@ function Get-NewsFeedItems {
         }
 
         try {
-            [xml]$rss = (Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 10).Content
+            $response = $responses | Where-Object { $_.Url -eq $url } | Select-Object -First 1
+            if ($response.Error -ne '') {
+                throw $response.Error
+            }
+            [xml]$rss = $response.Content
             $feedItems = @()
             if ($rss.rss -and $rss.rss.channel -and $rss.rss.channel.item) {
                 $feedItems = @($rss.rss.channel.item | Select-Object -First $MaxItemsPerFeed)

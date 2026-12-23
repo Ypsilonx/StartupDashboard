@@ -16,9 +16,9 @@ Projekt je psaný v PowerShell + WinForms, bez externích knihoven.
 
 ## Co to umí
 
-- Bezrámečkové, mírně průhledné okno s vlastní hlavičkou — přesun tažením za hlavičku, tlačítka minimalizovat/zavřít.
+- Bezrámečkové okno s vlastní hlavičkou — přesun tažením za hlavičku, tlačítka minimalizovat/zavřít.
 - Světlý/tmavý motiv — při startu se odvodí ze systémového nastavení Windows (pokud máš nastavené automatické přepínání motivu Windows v určitou hodinu, dashboard to zohlední při každém spuštění), dočasně jde přepnout tlačítkem ☀/☾ v hlavičce.
-- Nastavení (⚙ v hlavičce) — spouštění po startu Windows, motiv (podle Windows / světlý / tmavý) a krytí okna s okamžitým náhledem.
+- Nastavení (⚙ v hlavičce) — spouštění po startu Windows, motiv (podle Windows / světlý / tmavý), monitor, na kterém se okno otevře, a zámek polohy okna.
 - Panel počasí s vizuální ikonou podle aktuálního počasí a 7denní předpovědí (scrollovatelná tabulka).
 - Panel zpráv z více RSS zdrojů (ČT24, Seznam Zprávy, České noviny/ČTK, Lupa, Root) s krátkou anotací článku v náhledovém panelu (klik vybere a zobrazí anotaci, dvojklik otevře článek v prohlížeči).
 - Filtrování zpráv podle zdroje (checkboxy + ALL jako výchozí).
@@ -47,7 +47,8 @@ scripts/
       WingetChecks.psm1              # kontroly před upgradem, zavírání aplikací
     ui/                              # WinForms okna a panely
       Theme.ps1, Header.ps1, WeatherPanel.ps1, QuickApps.ps1
-      NewsPanel.ps1, NewsActions.ps1, SettingsWindow.ps1
+      NewsPanel.ps1, NewsActions.ps1, DashboardRefresh.ps1
+      SettingsWindow.ps1, WindowPosition.ps1
       SoftwareWindow.ps1, SoftwareJobs.ps1, SoftwareUpgradeFlow.ps1
     DashboardConfig.json             # konfigurace lokality, RSS feedů a rychlého spuštění
     DashboardConfig.local.json       # volitelná soukromá konfigurace (není v gitu, má přednost)
@@ -123,13 +124,13 @@ Doporučení pro přidání nového feedu:
 
 Nemusíš to editovat ručně — pohodlnější je tlačítko "+ Přidat" v panelu "Rychlé spuštění" (vybereš `.exe`/`.lnk` přes dialog), které si nastavení samo uloží zpátky do konfiguračního souboru. Odebrání jde přes pravý klik na ikonu aplikace.
 
-### Vzhled
+### Vzhled a poloha okna
 
 ```json
-"settings": { "theme": "System", "opacity": 0.94 }
+"settings": { "theme": "System", "monitor": "Primary", "lockPosition": false }
 ```
 
-Nemusíš to editovat ručně, ukládá to okno Nastavení. `theme` je `System`, `Light` nebo `Dark`, `opacity` 0.5–1 (1 = neprůhledné okno).
+Nemusíš to editovat ručně, ukládá to okno Nastavení. `theme` je `System`, `Light` nebo `Dark`. `monitor` je `Primary` nebo název zařízení Windows (např. `\\\\.\\DISPLAY2`); když není připojený, použije se hlavní monitor. `lockPosition` vypne přetahování okna.
 
 ### Lokální konfigurace (soukromá lokalita)
 
@@ -140,7 +141,7 @@ Pro vlastní nastavení vytvoř vedle něj soubor `scripts/dashboard/DashboardCo
 ## Poznámky k implementaci
 
 - Zprávy jsou řazené od nejnovějších po nejstarší.
-- Při startu se nejdřív zobrazí obsah `NewsCache.json` (pokud existuje) a následně proběhne online aktualizace.
+- Při startu se nejdřív zobrazí obsah `NewsCache.json` (pokud existuje) a následně proběhne online aktualizace na pozadí, okno jde mezitím používat.
 - Filtrování zpráv pracuje pouze nad lokálně načtenými daty (bez síťového volání).
 - Síťové načítání RSS probíhá jen při startu dashboardu a po kliknutí na "Obnovit zprávy" nebo "Obnovit dashboard".
 - Pokud winget není dostupný, sekce aktualizací software zobrazí informativní stav.

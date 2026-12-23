@@ -26,10 +26,10 @@ Lint není, testy pokrývají jen parsování a překlad chyb wingetu (bez Peste
 Vstupní wrapper → hlavní skript → UI soubory (`ui/`) → datové moduly (`modules/`):
 
 - `scripts/StartupInfo.ps1` — stabilní vstupní cesta, jen deleguje na `dashboard/StartupDashboard.ps1`.
-- `scripts/dashboard/StartupDashboard.ps1` — načte moduly a UI, vytvoří formulář a spodní lištu, obnovuje počasí a zprávy.
+- `scripts/dashboard/StartupDashboard.ps1` — načte moduly a UI, vytvoří formulář a spodní lištu.
 - `scripts/dashboard/modules/*.psm1` — datová logika bez WinForms: `Config`, `Autostart` (zástupce ve složce Po spuštění), `Weather`, `News`, `Winget` (seznam, upgrade, překlad kódů), `WingetChecks` (kontroly před upgradem, zavírání procesů).
 - `scripts/dashboard/ui/*.ps1` — WinForms UI. Na síť nesahá přímo (výjimka: `Start-Process` pro odkazy a nastavení).
-  - `Theme`, `Header`, `WeatherPanel`, `QuickApps`, `NewsPanel` (rozložení), `NewsActions` (chování), `SettingsWindow` (Nastavení).
+  - `Theme`, `Header`, `WeatherPanel`, `QuickApps`, `NewsPanel` (rozložení), `NewsActions` (chování), `DashboardRefresh` (stažení počasí a zpráv na pozadí), `SettingsWindow` (Nastavení), `WindowPosition` (monitor).
   - `SoftwareWindow` (okno a tabulka), `SoftwareJobs` (práce na pozadí, oznámení), `SoftwareUpgradeFlow` (kontrola → dotaz → zavření → upgrade).
 - `scripts/dashboard/DashboardConfig.json` — veřejná výchozí konfigurace (`location`, `newsFeeds`, `quickApps`, volitelně `settings`), jen neutrální lokalita.
 - `scripts/dashboard/DashboardConfig.local.json` — soukromá konfigurace (gitignore). Pokud existuje, má přednost; UI si aktivní cestu drží v `$script:ActiveConfigPath` a `Save-DashboardConfig` (přidání/odebrání aplikace) zapisuje **tam**, nikdy do veřejného souboru, pokud local existuje.
@@ -41,7 +41,7 @@ Vstupní wrapper → hlavní skript → UI soubory (`ui/`) → datové moduly (`
 - `$PSScriptRoot` uvnitř `ui/*.ps1` ukazuje do `ui/`; cesty k datům předává hlavní skript.
 - Proměnná nastavená uvnitř `& $scriptblock` je lokální. Co má vidět obsluha událostí, musí být `$script:`.
 - Okno Software je nemodální: funkce, která ho vytvoří, hned skončí, proto události čtou jen `$script:SoftwareState`, ne její lokální proměnné.
-- Dlouhá práce běží přes `Start-SoftwareJob` (`Start-ThreadJob` + `Timer`). Úloha nevidí moduly ani proměnné hlavního vlákna, moduly si importuje sama; ovládací prvky mění jen UI vlákno.
+- **Síť ani pomalé příkazy nikdy v hlavním vlákně**, okno by zamrzlo. Vzor: `Start-DashboardRefresh` (počasí, zprávy) a `Start-SoftwareJob` (winget), obojí `Start-ThreadJob` + `Timer`. Úloha nevidí moduly ani proměnné hlavního vlákna, moduly si importuje sama; ovládací prvky mění jen UI vlákno.
 
 ### Datové zdroje
 
@@ -55,7 +55,14 @@ Vstupní wrapper → hlavní skript → UI soubory (`ui/`) → datové moduly (`
 - Tlačítko **„Systém“** záměrně otevírá `ms-settings:about`, ne vlastní okno se souhrnem HW/SW.
 - Instalace jako Scheduled Task byla odstraněna a nevrací se. Automatické spouštění řeší Nastavení přes zástupce ve složce Po spuštění; spouští se přes `conhost --headless`, protože `pwsh -WindowStyle Hidden` blikne konzolí.
 - Násilné ukončení aplikace jen po druhém potvrzení; kontrolní součet instalátoru se nikdy neobchází.
-- Motiv a krytí okna se ukládají v Nastavení (`settings` v aktivní konfiguraci, výchozí hodnoty v `Get-DashboardSettings`). Tlačítko ☀/☾ v hlavičce přepíná jen dočasně. Velikost a sloupce okna Software: začátek `ui/SoftwareWindow.ps1`.
+- Zůstává se u PowerShellu + WinForms, bez exe. Okno je neprůhledné: `Form.Opacity` zprůhlední i text a průsvitné jen pozadí WinForms neumí.
+- Velikost hlavního okna je pevná (1260×780), nové funkce ji nemění.
+- Monitor z Nastavení platí při každém startu, okno se vystředí. Zámek jen vypíná přetahování, polohu neukládá.
+- Motiv, monitor a zámek polohy se ukládají v Nastavení (`settings` v aktivní konfiguraci, výchozí hodnoty v `Get-DashboardSettings`). Tlačítko ☀/☾ v hlavičce přepíná jen dočasně. Velikost a sloupce okna Software: začátek `ui/SoftwareWindow.ps1`.
+
+### Zkouška UI bez zásahu do uživatelových dat
+
+Zkouší se na kopii `scripts/` v `.tmp/` (konfigurace a cache se při běhu přepisují). Zkušební skript kopii načte přes dot-sourcing a vlastním `Timer`em kliká (`PerformClick`) a ukládá snímky (`DrawToBitmap`). Skutečné aktualizace, zavírání cizích aplikací a zápis do složky Po spuštění jen se souhlasem uživatele.
 
 ## Jazyk
 

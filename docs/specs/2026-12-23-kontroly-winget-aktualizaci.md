@@ -59,7 +59,7 @@ Načítání i upgrade běží mimo UI vlákno, tiše (`--silent`), takže jde d
 
 ## Struktura
 
-Celý dashboard se rozdělí podle funkce: datová logika do `modules/*.psm1`, UI do `ui/*.ps1`, hlavní skript jen vše spojí. `Dashboard.Core.psm1` zanikne. Přehled souborů je v `docs/plans/2026-12-23-rozdeleni-a-kontroly-winget.md`.
+Celý dashboard se rozdělí podle funkce: datová logika do `modules/*.psm1`, UI do `ui/*.ps1`, hlavní skript jen vše spojí. `Dashboard.Core.psm1` zanikne. Přehled souborů je v `CLAUDE.md`.
 
 Výstupy wingetu jdou do `logs/` (gitignore), drží se posledních 20.
 

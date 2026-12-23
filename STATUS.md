@@ -16,13 +16,14 @@ Osobní startup dashboard. Další milník: postranní panel.
 - Bezrámečkové okno, světlý/tmavý motiv podle Windows + ruční přepínač.
 - Rozdělení skriptu na `modules/` a `ui/`.
 - Okno Software: kontroly před upgradem, zavření běžící aplikace, běh na pozadí, česky vysvětlené chyby, log; tlačítko Systém → `ms-settings:about`.
-- Nastavení: spouštění po startu Windows, motiv, krytí okna.
+- Nastavení: spouštění po startu Windows, motiv, monitor, zámek polohy okna.
+- Počasí a zprávy se stahují na pozadí a souběžně, okno při startu nezamrzá.
 - Soukromá konfigurace přes `DashboardConfig.local.json`.
 - Audit dokumentace (2026-10-17): CLAUDE.md aktualizovaný podle kódu, opravený syntax-check, README s URL repa, tento STATUS.md.
 
 ## Rozpracováno
 
-- Nic. Nastavení je hotové ve větvi `nastaveni`, zbývá ověřit spuštění po skutečném přihlášení do Windows.
+- Nic. Nastavení je hotové ve větvi `nastaveni`. Spuštění po skutečném přihlášení do Windows se vyzkouší, až bude aplikace hotová.
 
 ## Další krok
 
@@ -32,4 +33,6 @@ Osobní startup dashboard. Další milník: postranní panel.
 
 - ❌ Syntax-check přes `ParseFile(..., [ref]$null, [ref]$null)` – chyby zahodí a vždy vypíše OK. Platný příkaz je v CLAUDE.md.
 - ❌ Instalace jako Scheduled Task – odstraněna, automatické spouštění řeší Nastavení přes zástupce ve složce Po spuštění.
+- ❌ Průhledné okno (`Form.Opacity`) – zprůhlední i text. Obezlička se dvěma okny ztrácí kliknutí vedle textu. Průhlednost zrušena.
+- ❌ Převod na exe – PS2EXE stojí na PowerShellu 5.1, skutečné exe by znamenalo přepis do C#. Není potřeba.
 - Zaseknutý instalátor drží okno Software obsazené do restartu dashboardu (dotazy na winget mají limit 2 min, instalace záměrně ne). Možné řešení: tlačítko „Přestat sledovat“.

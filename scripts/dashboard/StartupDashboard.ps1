@@ -15,6 +15,7 @@ Add-Type -AssemblyName System.Drawing
 # UI soubory se načítají přes dot-sourcing, protože obsluha událostí sdílí proměnné ($form,
 # $statusLabel, $script:Palette...). Na pořadí záleží: panely používají prvky vytvořené dřív.
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\Theme.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\WindowPosition.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SettingsWindow.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareJobs.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareUpgradeFlow.ps1')
@@ -32,7 +33,7 @@ else {
 $location = $config.location
 $newsCachePath = Join-Path -Path $PSScriptRoot -ChildPath 'NewsCache.json'
 
-# Uložený vzhled z okna Nastavení. Motiv "Podle Windows" se vyhodnotí při startu, takže zohlední
+# Uložené volby z okna Nastavení. Motiv "Podle Windows" se vyhodnotí při startu, takže zohlední
 # i automatické přepínání motivu ve Windows bez vlastního časovače.
 $script:Settings = Get-DashboardSettings -Config $config
 $script:CurrentThemeMode = Resolve-ThemeMode -Theme $script:Settings.Theme
@@ -40,14 +41,13 @@ $script:Palette = Get-DashboardThemePalette -Mode $script:CurrentThemeMode
 
 $form = New-Object System.Windows.Forms.Form
 $form.Text = 'Můj startup dashboard'
-$form.StartPosition = 'CenterScreen'
+$form.StartPosition = 'Manual'
 # Bez systémového rámečku (žádný titulek/okraj OS) - vlastní hlavička, tažení a ovládací
 # tlačítka se řeší níž na $headerPanel; okno proto má i pevnou velikost (bez resize úchytů).
 $form.FormBorderStyle = 'None'
 $form.Size = New-Object System.Drawing.Size(1260, 780)
 $form.BackColor = $script:Palette.FormBack
 $form.AutoScaleMode = 'Dpi'
-$form.Opacity = $script:Settings.Opacity
 
 $mainPanel = New-Object System.Windows.Forms.Panel
 $mainPanel.Dock = 'Fill'
@@ -118,76 +118,10 @@ $closeButton.ForeColor = $script:Palette.ButtonText
 
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\NewsActions.ps1')
 
-$refreshWeatherAndNews = {
-    $form.Cursor = [System.Windows.Forms.Cursors]::WaitCursor
-    $statusLabel.Text = 'Stav: načítám počasí a zprávy...'
-    $weatherLoadError = $null
-    $newsLoadError = $null
-
-    try {
-        try {
-            $snapshot = Get-WeatherSnapshot -LocationName $location.name -Latitude ([double]$location.latitude) -Longitude ([double]$location.longitude)
-            $current = $snapshot.Current
-
-            $lblTemp.Text = ('Teplota: {0}' -f $current.Temperature)
-            $lblCondition.Text = ('Stav: {0} | Vlhkost: {1} | Oblačnost: {2}' -f $current.Condition, $current.Humidity, $current.CloudCover)
-            $lblTime.Text = ('Aktualizace: {0} | Veřejná IP: {1}' -f $current.Time, $snapshot.PublicIp)
-
-            # $script: je nutné - přiřazení uvnitř scriptblocku by jinak Paint handler neviděl.
-            $script:WeatherState = Get-WeatherIconState -WeatherCode $current.WeatherCode
-            $weatherCurrentPanel.Invalidate()
-
-            $weatherDetails.Text = @(
-                "Lokalita: $($snapshot.Location)"
-                "Pocitová teplota: $($current.Feel)"
-                "Rychlost větru: $($current.Wind)"
-                "Stanice ČHMÚ: $($snapshot.Chmi.Station)"
-                "Teplota ČHMÚ: $($snapshot.Chmi.Temperature)"
-                "Čas měření ČHMÚ: $($snapshot.Chmi.LastMeasurement)"
-                "Stav ČHMÚ: $($snapshot.Chmi.Status)"
-                "Stav online: $($snapshot.Status)"
-            ) -join [Environment]::NewLine
-            $weatherDetails.SelectionStart = 0
-            $weatherDetails.SelectionLength = 0
-
-            $forecastGrid.Rows.Clear()
-            foreach ($day in $snapshot.Forecast) {
-                $forecastRowIndex = $forecastGrid.Rows.Add()
-                $forecastRow = $forecastGrid.Rows[$forecastRowIndex]
-                $forecastRow.Cells['Date'].Value = [string]$day.Date
-                $forecastRow.Cells['Condition'].Value = [string]$day.Condition
-                $forecastRow.Cells['Min'].Value = [string]$day.Min
-                $forecastRow.Cells['Max'].Value = [string]$day.Max
-                $forecastRow.Cells['RainChance'].Value = [string]$day.RainChance
-            }
-        }
-        catch {
-            $weatherLoadError = $_.Exception.Message
-        }
-
-        $newsLoadError = & $refreshNewsFromInternet
-
-        if ($null -eq $weatherLoadError -and $null -eq $newsLoadError) {
-            $statusLabel.Text = ('Stav: dashboard aktualizován {0}' -f (Get-Date -Format 'HH:mm:ss'))
-        }
-        elseif ($null -ne $weatherLoadError -and $null -eq $newsLoadError) {
-            $statusLabel.Text = ('Stav: chyba počasí ({0}), zprávy načteny' -f $weatherLoadError)
-        }
-        elseif ($null -eq $weatherLoadError -and $null -ne $newsLoadError) {
-            $statusLabel.Text = ('Stav: chyba zpráv ({0}), počasí načteno' -f $newsLoadError)
-        }
-        else {
-            $statusLabel.Text = ('Stav: chyba počasí ({0}) i zpráv ({1})' -f $weatherLoadError, $newsLoadError)
-        }
-    }
-    finally {
-        $form.Cursor = [System.Windows.Forms.Cursors]::Default
-    }
-}
+. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\DashboardRefresh.ps1')
 
 $openSystemButton.Add_Click({ Start-Process 'ms-settings:about' })
 $openSoftwareButton.Add_Click({ Show-SoftwareWindow })
-$refreshAllButton.Add_Click($refreshWeatherAndNews)
 $closeButton.Add_Click({ $form.Close() })
 
 $form.Add_FormClosing({
@@ -209,18 +143,19 @@ $form.Add_FormClosing({
         $e.Cancel = $answer -ne [System.Windows.Forms.DialogResult]::Yes
     }
 })
-$form.Add_FormClosed({ Remove-SoftwareNotification })
+$form.Add_FormClosed({
+    $script:DashboardRefreshTimer.Stop()
+    Remove-SoftwareNotification
+})
 
 & $applyDashboardTheme
 
 $form.Add_Shown({
-    $loadedFromCache = & $loadNewsFromCache
-    if ($loadedFromCache) {
+    if (& $loadNewsFromCache) {
         & $renderNewsList
-        $statusLabel.Text = 'Stav: načtena lokální cache zpráv, aktualizuji online data...'
     }
-
-    & $refreshWeatherAndNews
+    Start-DashboardRefresh
 })
 
+Move-DashboardToMonitor -Monitor $script:Settings.Monitor
 [void]$form.ShowDialog()

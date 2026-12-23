@@ -1,17 +1,17 @@
-# Okno Nastavení: spouštění po startu Windows, motiv a krytí (průhlednost) okna.
+# Okno Nastavení: spouštění po startu Windows, motiv, monitor a zámek polohy okna.
 # Načítá se přes dot-sourcing ze StartupDashboard.ps1 a sdílí s ním proměnné.
-# Vyžaduje $form, $config, $script:ActiveConfigPath a $script:Settings.
+# Vyžaduje WindowPosition.ps1, Header.ps1, $form, $config, $script:ActiveConfigPath a $script:Settings.
 
 <#
 .SYNOPSIS
-Otevře Nastavení. Změny vzhledu se ukazují hned na dashboardu, Zrušit je vrátí.
+Otevře Nastavení. Motiv a monitor se ukazují hned na dashboardu, Zrušit je vrátí.
 
 .OUTPUTS
 System.Void
 #>
 function Show-SettingsWindow {
     $originalMode = $script:CurrentThemeMode
-    $originalOpacity = $form.Opacity
+    $originalLocation = $form.Location
     $autostartEnabled = Test-DashboardAutostart
 
     $dialog = New-Object System.Windows.Forms.Form
@@ -21,7 +21,7 @@ function Show-SettingsWindow {
     $dialog.MaximizeBox = $false
     $dialog.MinimizeBox = $false
     $dialog.ShowInTaskbar = $false
-    $dialog.ClientSize = New-Object System.Drawing.Size(420, 290)
+    $dialog.ClientSize = New-Object System.Drawing.Size(420, 294)
     $dialog.Font = New-Object System.Drawing.Font('Segoe UI', 10)
 
     $autostartCheckBox = New-Object System.Windows.Forms.CheckBox
@@ -49,41 +49,41 @@ function Show-SettingsWindow {
         $themeButtons[$i].Location = New-Object System.Drawing.Point(130, (60 + 28 * $i))
     }
 
-    $opacityLabel = New-Object System.Windows.Forms.Label
-    $opacityLabel.Text = 'Krytí okna'
-    $opacityLabel.Location = New-Object System.Drawing.Point(20, 164)
-    $opacityLabel.Size = New-Object System.Drawing.Size(100, 24)
+    $monitorLabel = New-Object System.Windows.Forms.Label
+    $monitorLabel.Text = 'Monitor'
+    $monitorLabel.Location = New-Object System.Drawing.Point(20, 162)
+    $monitorLabel.Size = New-Object System.Drawing.Size(100, 24)
 
-    $opacityValueLabel = New-Object System.Windows.Forms.Label
-    $opacityValueLabel.Location = New-Object System.Drawing.Point(350, 164)
-    $opacityValueLabel.Size = New-Object System.Drawing.Size(60, 24)
+    $monitorOptions = @(Get-MonitorOptions -Selected $script:Settings.Monitor)
+    $monitorComboBox = New-Object System.Windows.Forms.ComboBox
+    $monitorComboBox.DropDownStyle = 'DropDownList'
+    $monitorComboBox.FlatStyle = 'Flat'
+    $monitorComboBox.Location = New-Object System.Drawing.Point(130, 158)
+    $monitorComboBox.Size = New-Object System.Drawing.Size(270, 28)
+    $monitorComboBox.Items.AddRange([object[]]$monitorOptions.Text)
+    $monitorComboBox.SelectedIndex = [array]::IndexOf([string[]]$monitorOptions.Id, $script:Settings.Monitor)
 
-    # Pod 50 % by okno nešlo přečíst ani najít (spodní mez hlídá i Get-DashboardSettings).
-    $opacityBar = New-Object System.Windows.Forms.TrackBar
-    $opacityBar.Minimum = 50
-    $opacityBar.Maximum = 100
-    $opacityBar.TickFrequency = 10
-    $opacityBar.LargeChange = 5
-    $opacityBar.Location = New-Object System.Drawing.Point(124, 160)
-    $opacityBar.Size = New-Object System.Drawing.Size(224, 45)
-    $opacityBar.Value = [int][Math]::Round($script:Settings.Opacity * 100)
-    $opacityValueLabel.Text = '{0} %' -f $opacityBar.Value
+    $lockCheckBox = New-Object System.Windows.Forms.CheckBox
+    $lockCheckBox.Text = 'Zamknout polohu okna (nepůjde přetáhnout)'
+    $lockCheckBox.Location = New-Object System.Drawing.Point(20, 198)
+    $lockCheckBox.Size = New-Object System.Drawing.Size(380, 26)
+    $lockCheckBox.Checked = $script:Settings.LockPosition
 
     $saveButton = New-Object System.Windows.Forms.Button
     $saveButton.Text = 'Uložit'
-    $saveButton.Location = New-Object System.Drawing.Point(180, 236)
+    $saveButton.Location = New-Object System.Drawing.Point(180, 242)
     $saveButton.Size = New-Object System.Drawing.Size(105, 34)
 
     $cancelButton = New-Object System.Windows.Forms.Button
     $cancelButton.Text = 'Zrušit'
-    $cancelButton.Location = New-Object System.Drawing.Point(295, 236)
+    $cancelButton.Location = New-Object System.Drawing.Point(295, 242)
     $cancelButton.Size = New-Object System.Drawing.Size(105, 34)
     $cancelButton.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
 
     $applyDialogColors = {
         $dialog.BackColor = $script:Palette.FormBack
-        $opacityBar.BackColor = $script:Palette.FormBack
-        foreach ($control in @($autostartCheckBox, $themeLabel, $opacityLabel, $opacityValueLabel) + $themeButtons) {
+        $monitorComboBox.BackColor = $script:Palette.FormBack
+        foreach ($control in @($autostartCheckBox, $themeLabel, $monitorLabel, $monitorComboBox, $lockCheckBox) + $themeButtons) {
             $control.ForeColor = $script:Palette.TextPrimary
         }
         foreach ($button in $saveButton, $cancelButton) {
@@ -101,20 +101,20 @@ function Show-SettingsWindow {
             }
         })
     }
-    $opacityBar.Add_ValueChanged({
-        $opacityValueLabel.Text = '{0} %' -f $opacityBar.Value
-        $form.Opacity = $opacityBar.Value / 100
+    $monitorComboBox.Add_SelectedIndexChanged({
+        Move-DashboardToMonitor -Monitor $monitorOptions[$monitorComboBox.SelectedIndex].Id
     })
     $saveButton.Add_Click({
         try {
             $newSettings = @{
                 Theme = [string]($themeButtons | Where-Object { $_.Checked } | Select-Object -First 1).Tag
-                Opacity = $opacityBar.Value / 100
+                Monitor = $monitorOptions[$monitorComboBox.SelectedIndex].Id
+                LockPosition = $lockCheckBox.Checked
             }
             if ($autostartCheckBox.Checked -ne $autostartEnabled) {
                 Set-DashboardAutostart -Enabled $autostartCheckBox.Checked
             }
-            $config['settings'] = [PSCustomObject]@{ theme = $newSettings.Theme; opacity = $newSettings.Opacity }
+            $config['settings'] = [PSCustomObject]@{ theme = $newSettings.Theme; monitor = $newSettings.Monitor; lockPosition = $newSettings.LockPosition }
             Save-DashboardConfig -Config $config -ConfigPath $script:ActiveConfigPath
             $script:Settings = $newSettings
             $dialog.DialogResult = [System.Windows.Forms.DialogResult]::OK
@@ -130,7 +130,7 @@ function Show-SettingsWindow {
         }
     })
 
-    $dialog.Controls.AddRange([System.Windows.Forms.Control[]](@($autostartCheckBox, $themeLabel) + $themeButtons + @($opacityLabel, $opacityBar, $opacityValueLabel, $saveButton, $cancelButton)))
+    $dialog.Controls.AddRange([System.Windows.Forms.Control[]](@($autostartCheckBox, $themeLabel) + $themeButtons + @($monitorLabel, $monitorComboBox, $lockCheckBox, $saveButton, $cancelButton)))
     $dialog.AcceptButton = $saveButton
     $dialog.CancelButton = $cancelButton
     & $applyDialogColors
@@ -138,10 +138,11 @@ function Show-SettingsWindow {
     if ($dialog.ShowDialog($form) -eq [System.Windows.Forms.DialogResult]::OK) {
         # Motiv mohl být předtím dočasně přepnutý tlačítkem v hlavičce, platí uložená volba.
         Set-DashboardTheme -Mode (Resolve-ThemeMode -Theme $script:Settings.Theme)
+        Update-HeaderCursor
         $statusLabel.Text = 'Stav: nastavení uloženo'
     }
     else {
-        $form.Opacity = $originalOpacity
+        $form.Location = $originalLocation
         Set-DashboardTheme -Mode $originalMode
     }
     $dialog.Dispose()

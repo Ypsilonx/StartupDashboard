@@ -141,7 +141,7 @@ $script:DragFormStart = New-Object System.Drawing.Point(0, 0)
 
 $beginWindowDrag = {
     param($sender, $e)
-    if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
+    if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left -and -not $script:Settings.LockPosition) {
         $script:IsDraggingWindow = $true
         $script:DragCursorStart = [System.Windows.Forms.Cursor]::Position
         $script:DragFormStart = $form.Location
@@ -163,8 +163,23 @@ $endWindowDrag = {
 }
 
 foreach ($dragSource in @($headerPanel, $titleLabel, $subtitleLabel)) {
-    $dragSource.Cursor = [System.Windows.Forms.Cursors]::SizeAll
     $dragSource.Add_MouseDown($beginWindowDrag)
     $dragSource.Add_MouseMove($moveWindowDrag)
     $dragSource.Add_MouseUp($endWindowDrag)
 }
+
+<#
+.SYNOPSIS
+Nastaví kurzor nad hlavičkou podle toho, jestli je poloha okna zamčená.
+
+.OUTPUTS
+System.Void
+#>
+function Update-HeaderCursor {
+    $cursor = if ($script:Settings.LockPosition) { [System.Windows.Forms.Cursors]::Default } else { [System.Windows.Forms.Cursors]::SizeAll }
+    foreach ($dragSource in @($headerPanel, $titleLabel, $subtitleLabel)) {
+        $dragSource.Cursor = $cursor
+    }
+}
+
+Update-HeaderCursor

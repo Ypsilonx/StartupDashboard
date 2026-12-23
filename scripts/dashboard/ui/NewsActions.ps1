@@ -1,4 +1,4 @@
-# Chování panelu zpráv: cache, vykreslení, filtr, otevírání článků a obnovení.
+# Chování panelu zpráv: cache, vykreslení, filtr a otevírání článků. Stahování řeší DashboardRefresh.ps1.
 # Načítá se přes dot-sourcing ze StartupDashboard.ps1 a sdílí s ním proměnné.
 # Vyžaduje prvky z NewsPanel.ps1, $statusLabel a $newsCachePath.
 
@@ -80,6 +80,8 @@ $saveNewsToCache = {
 }
 
 $renderNewsList = {
+    # Obnovení na pozadí nesmí zrušit výběr zprávy, kterou uživatel právě čte.
+    $selectedLink = if ($newsList.SelectedItems.Count -gt 0) { $newsList.SelectedItems[0].Tag.Link } else { '' }
     $newsList.BeginUpdate()
     $newsList.Items.Clear()
     $script:HoveredNewsItem = $null
@@ -103,6 +105,9 @@ $renderNewsList = {
         $row.ForeColor = $script:NewsRowTextColor
         $row.Tag = [PSCustomObject]@{ Link = [string]$item.Link; Description = [string]$item.Description }
         [void]$newsList.Items.Add($row)
+        if ($selectedLink -ne '' -and $row.Tag.Link -eq $selectedLink) {
+            $row.Selected = $true
+        }
     }
 
     $newsList.EndUpdate()
@@ -118,20 +123,6 @@ $renderNewsList = {
     $newsList.Columns[0].Width = $sourceWidth
     $newsList.Columns[1].Width = $titleWidth
     $newsList.Columns[2].Width = $timeWidth
-}
-
-$refreshNewsFromInternet = {
-    $newsLoadError = $null
-    try {
-        $script:AllNewsItems = @(Get-NewsFeedItems -Feeds $config.newsFeeds -MaxItemsPerFeed 6)
-        & $saveNewsToCache
-    }
-    catch {
-        $newsLoadError = $_.Exception.Message
-    }
-
-    & $renderNewsList
-    return $newsLoadError
 }
 
 $applyNewsFilter = {
@@ -264,22 +255,3 @@ $newsList.Add_SelectedIndexChanged({
     $description = [string]$newsList.SelectedItems[0].Tag.Description
     $newsPreviewLabel.Text = if ([string]::IsNullOrWhiteSpace($description)) { '(bez anotace)' } else { $description }
 })
-
-$refreshNewsAction = {
-    $form.Cursor = [System.Windows.Forms.Cursors]::WaitCursor
-    $statusLabel.Text = 'Stav: načítám zprávy...'
-    try {
-        $newsErr = & $refreshNewsFromInternet
-        if ($null -eq $newsErr) {
-            $statusLabel.Text = ('Stav: zprávy aktualizovány {0}' -f (Get-Date -Format 'HH:mm:ss'))
-        }
-        else {
-            $statusLabel.Text = ('Stav: chyba zpráv - {0}' -f $newsErr)
-        }
-    }
-    finally {
-        $form.Cursor = [System.Windows.Forms.Cursors]::Default
-    }
-}
-
-$refreshNewsButton.Add_Click($refreshNewsAction)

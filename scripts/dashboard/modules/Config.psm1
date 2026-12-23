@@ -74,13 +74,14 @@ function Save-DashboardConfig {
 
 <#
 .SYNOPSIS
-Přečte z konfigurace vzhled dashboardu a doplní výchozí hodnoty.
+Přečte z konfigurace volby z okna Nastavení a doplní výchozí hodnoty.
 
 .PARAMETER Config
 Hashtable z Get-DashboardConfig.
 
 .OUTPUTS
-System.Collections.Hashtable s klíči Theme ('System', 'Light', 'Dark') a Opacity (0.5 až 1).
+System.Collections.Hashtable s klíči Theme ('System', 'Light', 'Dark'),
+Monitor ('Primary' nebo název zařízení Windows) a LockPosition.
 Chybějící nebo neplatná hodnota se nahradí výchozí.
 #>
 function Get-DashboardSettings {
@@ -90,7 +91,7 @@ function Get-DashboardSettings {
         [hashtable]$Config
     )
 
-    $settings = @{ Theme = 'System'; Opacity = 0.94 }
+    $settings = @{ Theme = 'System'; Monitor = 'Primary'; LockPosition = $false }
     $saved = $Config['settings']
     if ($null -eq $saved) {
         return $settings
@@ -99,9 +100,11 @@ function Get-DashboardSettings {
     if ($saved.PSObject.Properties['theme'] -and $saved.theme -in 'System', 'Light', 'Dark') {
         $settings.Theme = [string]$saved.theme
     }
-    $opacity = if ($saved.PSObject.Properties['opacity']) { $saved.opacity -as [double] } else { $null }
-    if ($null -ne $opacity) {
-        $settings.Opacity = [Math]::Clamp($opacity, 0.5, 1.0)
+    if ($saved.PSObject.Properties['monitor'] -and -not [string]::IsNullOrWhiteSpace($saved.monitor)) {
+        $settings.Monitor = [string]$saved.monitor
+    }
+    if ($saved.PSObject.Properties['lockPosition']) {
+        $settings.LockPosition = $saved.lockPosition -eq $true
     }
     return $settings
 }
