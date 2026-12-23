@@ -34,7 +34,7 @@ $loadNewsFromCache = {
             $published = $null
             if ($entry.Published) {
                 try {
-                    $published = Get-Date ([string]$entry.Published)
+                    $published = Get-Date $entry.Published
                 }
                 catch {
                     $published = $null
