@@ -4,31 +4,28 @@
 
 <#
 .SYNOPSIS
-Vrátí ikonu podle teploty.
+Vrátí ikonu podle kódu počasí z Open-Meteo.
 
-.PARAMETER TemperatureText
-Teplota ve formátu např. "23.1 °C".
+.PARAMETER WeatherCode
+Kód počasí, -1 pokud se předpověď nepodařilo načíst.
 
 .OUTPUTS
-System.String
+System.String - 'Sunny', 'Cloudy', 'Rain', 'Snow' nebo 'Unknown'.
 #>
 function Get-WeatherIconState {
     param(
         [Parameter(Mandatory = $true)]
-        [string]$TemperatureText
+        [int]$WeatherCode
     )
 
-    if ($TemperatureText -match '^-?\d+[\.,]?\d*') {
-        $tempNum = [double](($matches[0]) -replace ',', '.')
-        if ($tempNum -ge 24) { return 'Sunny' }
-        if ($tempNum -ge 12) { return 'Cloudy' }
-        return 'Rain'
-    }
-
+    if ($WeatherCode -in 0, 1) { return 'Sunny' }
+    if ($WeatherCode -in 2, 3, 45, 48) { return 'Cloudy' }
+    if ($WeatherCode -in 71, 73, 75, 77, 85, 86) { return 'Snow' }
+    if ($WeatherCode -ge 51) { return 'Rain' }
     return 'Unknown'
 }
 
-$weatherState = 'Unknown'
+$script:WeatherState = 'Unknown'
 
 $weatherGroup = New-Object System.Windows.Forms.GroupBox
 $weatherGroup.Text = ('Počasí a předpověď ({0})' -f $location.name)
@@ -54,7 +51,7 @@ $weatherCurrentPanel.Add_Paint({
     param($sender, $e)
 
     $e.Graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    switch ($weatherState) {
+    switch ($script:WeatherState) {
         'Sunny' {
             $sunBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 195, 56))
             $e.Graphics.FillEllipse($sunBrush, 16, 14, 64, 64)
@@ -77,6 +74,17 @@ $weatherCurrentPanel.Add_Paint({
             $e.Graphics.FillRectangle($rainBrush, 62, 56, 4, 16)
             $cloudBrush.Dispose()
             $rainBrush.Dispose()
+        }
+        'Snow' {
+            $cloudBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(167, 187, 209))
+            $snowBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(120, 180, 235))
+            $e.Graphics.FillEllipse($cloudBrush, 24, 24, 56, 34)
+            $e.Graphics.FillEllipse($cloudBrush, 58, 30, 32, 24)
+            $e.Graphics.FillEllipse($snowBrush, 32, 62, 7, 7)
+            $e.Graphics.FillEllipse($snowBrush, 47, 68, 7, 7)
+            $e.Graphics.FillEllipse($snowBrush, 62, 62, 7, 7)
+            $cloudBrush.Dispose()
+            $snowBrush.Dispose()
         }
         default {
             $neutralBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(167, 177, 194))

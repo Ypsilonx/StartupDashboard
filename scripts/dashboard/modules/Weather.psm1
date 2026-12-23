@@ -219,6 +219,7 @@ function Get-WeatherSnapshot {
             CloudCover = ('{0} %' -f [int]$meteo.current.cloud_cover)
             Wind = ('{0:N1} km/h' -f [double]$meteo.current.wind_speed_10m)
             Condition = Convert-WeatherCodeToText -Code ([int]$meteo.current.weather_code)
+            WeatherCode = [int]$meteo.current.weather_code
             Time = (Get-Date $meteo.current.time).ToString('dd.MM.yyyy HH:mm')
         }
 
@@ -244,6 +245,7 @@ function Get-WeatherSnapshot {
             CloudCover = 'N/A'
             Wind = 'N/A'
             Condition = 'N/A'
+            WeatherCode = -1
             Time = 'N/A'
         }
         $snapshot.Forecast = @()

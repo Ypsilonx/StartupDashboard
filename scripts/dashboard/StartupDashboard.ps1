@@ -100,8 +100,9 @@ $refreshAllButton.ForeColor = $script:Palette.ButtonText
 $closeButton = New-Object System.Windows.Forms.Button
 $closeButton.Text = 'Zavřít'
 $closeButton.Anchor = 'Top,Right'
-$closeButton.Location = New-Object System.Drawing.Point(960, 38)
 $closeButton.Size = New-Object System.Drawing.Size(110, 32)
+# Pozice se počítá z aktuální šířky panelu, od které pak Anchor drží odstup od pravého okraje.
+$closeButton.Location = New-Object System.Drawing.Point(($bottomPanel.Width - $closeButton.Width - 2), 38)
 $closeButton.BackColor = $script:Palette.ButtonBack
 $closeButton.ForeColor = $script:Palette.ButtonText
 
@@ -132,7 +133,8 @@ $refreshWeatherAndNews = {
             $lblCondition.Text = ('Stav: {0} | Vlhkost: {1} | Oblačnost: {2}' -f $current.Condition, $current.Humidity, $current.CloudCover)
             $lblTime.Text = ('Aktualizace: {0} | Veřejná IP: {1}' -f $current.Time, $snapshot.PublicIp)
 
-            $weatherState = Get-WeatherIconState -TemperatureText $current.Temperature
+            # $script: je nutné - přiřazení uvnitř scriptblocku by jinak Paint handler neviděl.
+            $script:WeatherState = Get-WeatherIconState -WeatherCode $current.WeatherCode
             $weatherCurrentPanel.Invalidate()
 
             $weatherDetails.Text = @(
