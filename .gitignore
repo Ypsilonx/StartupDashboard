@@ -8,3 +8,6 @@ scripts/dashboard/DashboardConfig.local.json
 .vscode/
 .idea/
 Thumbs.db
+
+# Výstupy wingetu z aktualizací aplikací
+scripts/dashboard/logs/

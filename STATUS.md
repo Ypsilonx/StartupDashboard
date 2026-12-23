@@ -2,11 +2,11 @@
 
 <!-- Přepisuje se na aktuální stav, není to deník. Max. ~30 řádků. -->
 
-Aktualizováno: 2026-10-17
+Aktualizováno: 2026-12-23
 
 ## Cíl
 
-Funkční osobní startup dashboard; aktuálně hotový, bez rozpracovaného milníku.
+Osobní startup dashboard. Aktuální milník: spolehlivé aktualizace přes winget (kontroly předem, česky vysvětlené chyby, běh na pozadí).
 
 ## Hotovo
 
@@ -20,13 +20,15 @@ Funkční osobní startup dashboard; aktuálně hotový, bez rozpracovaného mil
 
 ## Rozpracováno
 
-- Nic.
+- Větev `rozdeleni-a-kontroly-winget`, plán `docs/plans/2026-12-23-rozdeleni-a-kontroly-winget.md`. Hotové tasky 1–3 (rozdělení na `modules/` a `ui/`, modul Winget s testy), dál task 4.
 
 ## Další krok
 
-- Žádný naplánovaný.
+1. Dokončit winget (tasky 3–7).
+2. **Nastavení** (⚙ v hlavičce): spouštění po startu Windows přes zástupce ve složce Po spuštění, průhlednost (min. 50 %), motiv Podle Windows / Světlý / Tmavý s uložením.
+3. **Postranní panel** (vlastní spec): stálý pruh ikon vpravo, funguje jako záložky. Vždy je otevřený právě jeden panel, klik na jinou ikonu ho vymění, klik na stejnou ho nezavře. Velikost okna se **nemění**. Každý panel vlastní soubor v `ui/panels/`. Pořadí: Zprávy → Aplikace (převezme rychlé spuštění) → Hry (Steam) → Fotky a videa ze složky.
 
 ## Otevřené otázky / slepé uličky
 
 - ❌ Syntax-check přes `ParseFile(..., [ref]$null, [ref]$null)` – chyby zahodí a vždy vypíše OK. Platný příkaz je v CLAUDE.md.
-- ❌ Instalace jako Scheduled Task – odstraněna, dashboard se spouští ručně. Nevracet se bez nového důvodu.
+- ❌ Instalace jako Scheduled Task – odstraněna, dashboard se spouští ručně. Automatické spouštění se vrátí v Nastavení, ale jen přes zástupce ve složce Po spuštění.

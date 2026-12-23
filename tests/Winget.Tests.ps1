@@ -1,0 +1,79 @@
+<#
+.SYNOPSIS
+Testy čisté logiky modulu Winget (bez Pesteru, nic neinstalují).
+
+.DESCRIPTION
+Chrání: parsování tabulky wingetu, rozpoznání nečitelného výstupu, překlad kódů a fáze průběhu.
+Spuštění: pwsh -NoProfile -File tests/Winget.Tests.ps1
+#>
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+Import-Module (Join-Path -Path $PSScriptRoot -ChildPath '..\scripts\dashboard\modules\Winget.psm1') -Force
+
+$script:Failed = 0
+
+<#
+.SYNOPSIS
+Porovná hodnotu s očekáváním a vypíše výsledek.
+#>
+function Assert-Equal {
+    param([string]$Name, $Expected, $Actual)
+
+    if ($Expected -ceq $Actual) {
+        Write-Host "OK    $Name"
+    }
+    else {
+        $script:Failed++
+        Write-Host "CHYBA $Name - očekáváno '$Expected', je '$Actual'"
+    }
+}
+
+$table = @'
+Name                     Id                        Version       Available     Source
+------------------------------------------------------------------------------------
+Copilot CLI              GitHub.Copilot            v1.0.98       1.0.129       winget
+Battle.net               Blizzard.BattleNet        Unknown       2.0.0.4232    winget
+Terminál Windows         Microsoft.WindowsTerminal 1.25.3131.0   1.25.3551.0   winget
+Zoom Workplace           Zoom.Zoom.EXE             7.2.5 (51704) 7.3.0 (55624) winget
+4 upgrades available.
+2 package(s) have version numbers that cannot be determined. Use --include-unknown to see all results.
+
+The following packages have an upgrade available, but require explicit targeting for upgrade:
+Name    Id              Version Available Source
+------------------------------------------------
+Discord Discord.Discord 1.0     1.1       winget
+'@
+$rows = @(ConvertFrom-WingetUpgradeTable -Text $table)
+Assert-Equal 'tabulka: Id včetně druhé tabulky, bez souhrnu' 'GitHub.Copilot,Blizzard.BattleNet,Microsoft.WindowsTerminal,Zoom.Zoom.EXE,Discord.Discord' ($rows.Id -join ',')
+Assert-Equal 'tabulka: název s diakritikou' 'Terminál Windows' $rows[2].Name
+Assert-Equal 'tabulka: verze s mezerou' '7.2.5 (51704)|7.3.0 (55624)|winget' ('{0}|{1}|{2}' -f $rows[3].CurrentVersion, $rows[3].AvailableVersion, $rows[3].Source)
+
+$listRow = @(ConvertFrom-WingetUpgradeTable -Text "Name   Id            Version Source`r`n------------------------------------`r`nShareX ShareX.ShareX 22.5.0  winget`r`n")
+Assert-Equal 'tabulka bez sloupce Available' '22.5.0||winget' ('{0}|{1}|{2}' -f $listRow[0].CurrentVersion, $listRow[0].AvailableVersion, $listRow[0].Source)
+Assert-Equal 'žádné aktualizace = prázdný seznam' 0 @(ConvertFrom-WingetUpgradeTable -Text 'No installed package found matching input criteria.').Count
+
+foreach ($unreadable in '', 'Failed when opening source(s)') {
+    $message = ''
+    try { $null = ConvertFrom-WingetUpgradeTable -Text $unreadable } catch { $message = $_.Exception.Message }
+    Assert-Equal "nečitelný výstup '$unreadable' = výjimka" 'Výstup wingetu se nepodařilo přečíst.' $message
+}
+
+$running = Resolve-WingetExitCode -ExitCode -1978334975
+Assert-Equal 'záporný kód: běžící aplikace' '0x8A150101|False|Aplikace právě běží.' ('{0}|{1}|{2}' -f $running.Hex, $running.Success, $running.Cause)
+$restart = Resolve-WingetExitCode -ExitCode -1978334967
+Assert-Equal 'restart se počítá jako úspěch' '0x8A150109|True' ('{0}|{1}' -f $restart.Hex, $restart.Success)
+$unknown = Resolve-WingetExitCode -ExitCode -1978335226 -LogText 'Installer failed with exit code: 1603'
+Assert-Equal 'neznámý kód: text z wingetu a kód instalátoru' $true ($unknown.Cause -match '0x8A150006' -and $unknown.Cause -match '1603' -and -not $unknown.Success)
+
+$log = ''
+$phases = foreach ($part in 'Found Git [Git.Git]', 'Downloading https://example.com/git.exe', 'Successfully verified installer hash', 'Starting package install...', 'Successfully installed') {
+    $log += "$part`r`n"
+    Get-WingetPhase -LogText $log
+}
+Assert-Equal 'fáze průběhu' 'Starting,Downloading,Verifying,Installing,Finished' ($phases -join ',')
+
+if ($script:Failed -gt 0) {
+    Write-Host "Neprošlo: $script:Failed"
+    exit 1
+}
+Write-Host 'Vše prošlo.'

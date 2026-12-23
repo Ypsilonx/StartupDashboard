@@ -1,19 +1,174 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$script:LogDirectory = Join-Path -Path $PSScriptRoot -ChildPath '..\logs'
+$script:MaxLogCount = 20
+
+# Známé kódy wingetu: příčina a další krok pro uživatele. Kódy mimo tabulku doplní 'winget error'.
+$script:ExitCodeInfo = @{
+    '0x8A150101' = @('Aplikace právě běží.', 'Zavři ji a zkus aktualizaci znovu.')
+    '0x8A150103' = @('Některý ze souborů aplikace se právě používá.', 'Zavři aplikaci a zkus aktualizaci znovu.')
+    '0x8A150111' = @('Aplikaci právě používá jiný program.', 'Zavři související programy a zkus aktualizaci znovu.')
+    '0x8A150102' = @('Právě probíhá jiná instalace.', 'Počkej na její dokončení a zkus to znovu.')
+    '0x8A150109' = @('Aktualizace se dokončí až po restartu.', 'Restartuj počítač.')
+    '0x8A15010C' = @('Instalace byla zrušena (např. v okně UAC).', 'Zkus ji znovu a potvrď oprávnění správce.')
+    '0x8A15002B' = @('Pro tuto instalaci není použitelná aktualizace.', 'Aktualizuj přímo v aplikaci nebo z webu výrobce.')
+    '0x8A150011' = @('Stažený instalátor nesouhlasí s kontrolním součtem.', 'Počkej na opravu katalogu wingetu, kontrolu neobcházej.')
+    '0x8A150014' = @('Winget aplikaci nenašel.', 'Obnov seznam, možná už je odinstalovaná.')
+}
+
+<#
+.SYNOPSIS
+Spustí winget na popředí volajícího vlákna a vrátí návratový kód a výstup.
+
+.DESCRIPTION
+Výstup jde do souboru, ne přes konzoli: winget píše UTF-8, ale konzole mívá kódování ibm852
+a české názvy by se rozbily. Do souboru se navíc zapisuje průběžně, takže z něj jde číst fáze.
+
+.PARAMETER Arguments
+Argumenty příkazové řádky wingetu.
+
+.PARAMETER OutputPath
+Soubor pro výstup.
+
+.OUTPUTS
+System.Management.Automation.PSCustomObject s vlastnostmi ExitCode a Text.
+#>
+function Invoke-WingetCommand {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string[]]$Arguments,
+
+        [Parameter(Mandatory = $true)]
+        [string]$OutputPath
+    )
+
+    $process = Start-Process -FilePath 'winget' -ArgumentList $Arguments -RedirectStandardOutput $OutputPath -WindowStyle Hidden -PassThru
+    # Bez načtení Handle by po skončení procesu zůstal ExitCode prázdný.
+    $null = $process.Handle
+    $process.WaitForExit()
+
+    return [PSCustomObject]@{
+        ExitCode = $process.ExitCode
+        Text = [string](Get-Content -LiteralPath $OutputPath -Raw -Encoding UTF8)
+    }
+}
+
+<#
+.SYNOPSIS
+Spustí winget s výstupem do dočasného souboru, který po přečtení smaže.
+
+.PARAMETER Arguments
+Argumenty příkazové řádky wingetu.
+
+.OUTPUTS
+System.Management.Automation.PSCustomObject s vlastnostmi ExitCode a Text.
+#>
+function Invoke-WingetQuery {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string[]]$Arguments
+    )
+
+    $outputPath = [System.IO.Path]::GetTempFileName()
+    try {
+        return Invoke-WingetCommand -Arguments $Arguments -OutputPath $outputPath
+    }
+    finally {
+        Remove-Item -LiteralPath $outputPath -ErrorAction SilentlyContinue
+    }
+}
+
+<#
+.SYNOPSIS
+Převede textovou tabulku z 'winget upgrade' nebo 'winget list' na objekty.
+
+.PARAMETER Text
+Výstup wingetu.
+
+.OUTPUTS
+Objekty Name, Id, CurrentVersion, AvailableVersion, Source. Nic, pokud winget hlásí, že nic nenašel.
+Výjimka, pokud výstup nejde přečíst.
+#>
+function ConvertFrom-WingetUpgradeTable {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string]$Text
+    )
+
+    # Animace průběhu přepisuje řádek přes CR, platí jen text za posledním z nich.
+    $lines = @($Text -split "`r?`n" | ForEach-Object { $_ -replace '^.*\r', '' })
+
+    # Winget zarovnává sloupce na pevnou šířku znaků (ne vždy 2+ mezerami mezi sloupci),
+    # proto se pozice sloupců berou z hlavičky a hodnoty se vyřezávají podle nich.
+    $columns = $null
+    $headerFound = $false
+    foreach ($line in $lines) {
+        if ($line -match '^Name\s+Id\s+Version(\s+Available)?(\s+Source)?\s*$') {
+            $headerFound = $true
+            $columns = @{}
+            foreach ($columnName in 'Name', 'Id', 'Version', 'Available', 'Source') {
+                $columns[$columnName] = $line.IndexOf($columnName)
+            }
+            continue
+        }
+
+        if ($null -eq $columns -or $line -match '^-+\s*$') {
+            continue
+        }
+
+        # Souhrnný text za tabulkou (např. "33 upgrades available.") nemá na místě Id platnou hodnotu.
+        $id = ''
+        if ($line.Length -gt $columns.Version) {
+            $id = $line.Substring($columns.Id, $columns.Version - $columns.Id).Trim()
+        }
+        if ($id -eq '' -or $id -match '\s' -or $line[$columns.Id - 1] -ne ' ') {
+            $columns = $null
+            continue
+        }
+
+        $versionEnd = @($columns.Available, $columns.Source, $line.Length | Where-Object { $_ -ge 0 })[0]
+        $versionEnd = [Math]::Min($versionEnd, $line.Length)
+        $available = ''
+        if ($columns.Available -ge 0 -and $line.Length -gt $columns.Available) {
+            $availableEnd = if ($columns.Source -ge 0) { [Math]::Min($columns.Source, $line.Length) } else { $line.Length }
+            $available = $line.Substring($columns.Available, $availableEnd - $columns.Available).Trim()
+        }
+        $source = ''
+        if ($columns.Source -ge 0 -and $line.Length -gt $columns.Source) {
+            $source = $line.Substring($columns.Source).Trim()
+        }
+
+        [PSCustomObject]@{
+            Name = $line.Substring(0, $columns.Id).Trim()
+            Id = $id
+            CurrentVersion = $line.Substring($columns.Version, $versionEnd - $columns.Version).Trim()
+            AvailableVersion = $available
+            Source = $source
+        }
+    }
+
+    if (-not $headerFound -and $Text -notmatch 'No installed package found|No available upgrade found') {
+        throw 'Výstup wingetu se nepodařilo přečíst.'
+    }
+}
+
 <#
 .SYNOPSIS
 Načte dostupné aktualizace aplikací pomocí wingetu.
 
 .OUTPUTS
-System.Collections.Hashtable
+System.Collections.Specialized.OrderedDictionary s klíči Status, Updates a RawOutput.
 #>
 function Get-AvailableSoftwareUpdates {
     [CmdletBinding()]
     param()
 
-    $wingetCmd = Get-Command winget -ErrorAction SilentlyContinue
-    if ($null -eq $wingetCmd) {
+    if ($null -eq (Get-Command winget -ErrorAction SilentlyContinue)) {
         return [ordered]@{
             Status = 'winget není dostupný'
             Updates = @()
@@ -21,79 +176,221 @@ function Get-AvailableSoftwareUpdates {
         }
     }
 
+    $raw = ''
     try {
-        $raw = (winget upgrade --accept-source-agreements --disable-interactivity | Out-String)
+        $result = Invoke-WingetQuery -Arguments 'upgrade', '--include-unknown', '--accept-source-agreements', '--disable-interactivity'
+        $raw = $result.Text.Trim()
+        $updates = @(ConvertFrom-WingetUpgradeTable -Text $raw)
+        $status = if ($updates.Count -gt 0) { 'OK' } else { 'Všechny aplikace jsou aktuální' }
     }
     catch {
-        return [ordered]@{
-            Status = ('Chyba wingetu: {0}' -f $_.Exception.Message)
-            Updates = @()
-            RawOutput = ''
-        }
+        $updates = @()
+        $status = 'Chyba wingetu: {0}' -f $_.Exception.Message
     }
-
-    $updates = New-Object System.Collections.Generic.List[object]
-    $lines = $raw -split "`r?`n"
-
-    # Winget zarovnává sloupce na pevnou šířku znaků (ne vždy 2+ mezerami mezi sloupci),
-    # proto se pozice sloupců zjišťují z hlavičky a data se z nich vyřezávají jako substring,
-    # aby parsování nezáviselo na počtu mezer mezi hodnotami (např. "v1.0.74 v1.0.75").
-    $headerIndex = -1
-    for ($i = 0; $i -lt $lines.Count; $i++) {
-        if ($lines[$i] -match '^Name\s+Id\s+Version\s+Available\s+Source\s*$') {
-            $headerIndex = $i
-            break
-        }
-    }
-
-    if ($headerIndex -ge 0) {
-        $header = $lines[$headerIndex]
-        $nameStart = $header.IndexOf('Name')
-        $idStart = $header.IndexOf('Id')
-        $versionStart = $header.IndexOf('Version')
-        $availableStart = $header.IndexOf('Available')
-        $sourceStart = $header.IndexOf('Source')
-
-        for ($i = $headerIndex + 2; $i -lt $lines.Count; $i++) {
-            $line = $lines[$i]
-            if ([string]::IsNullOrWhiteSpace($line)) {
-                break
-            }
-            # Datové řádky tabulky vždy pokrývají i sloupec Source; jakmile řádek
-            # nedosahuje této délky, jde už o souhrnný text za tabulkou
-            # (např. "2 upgrades available." nebo "N package(s) have..."), a tabulka končí.
-            if ($line.Length -lt $sourceStart) {
-                break
-            }
-
-            $name = $line.Substring($nameStart, $idStart - $nameStart).Trim()
-            $id = $line.Substring($idStart, $versionStart - $idStart).Trim()
-
-            if ([string]::IsNullOrWhiteSpace($id)) {
-                break
-            }
-
-            $current = $line.Substring($versionStart, $availableStart - $versionStart).Trim()
-            $available = $line.Substring($availableStart, $sourceStart - $availableStart).Trim()
-            $source = $line.Substring($sourceStart).Trim()
-
-            $updates.Add([PSCustomObject]@{
-                Name = $name
-                Id = $id
-                CurrentVersion = $current
-                AvailableVersion = $available
-                Source = $source
-            })
-        }
-    }
-
-    $status = if ($updates.Count -gt 0) { 'OK' } else { 'Nenalezeny žádné aktualizace nebo se nepodařilo zpracovat výstup' }
 
     return [ordered]@{
         Status = $status
         Updates = $updates
-        RawOutput = $raw.Trim()
+        RawOutput = $raw
     }
 }
 
-Export-ModuleMember -Function Get-AvailableSoftwareUpdates
+<#
+.SYNOPSIS
+Zjistí nainstalovanou verzi aplikace.
+
+.PARAMETER Id
+Identifikátor aplikace ve wingetu.
+
+.OUTPUTS
+System.String nebo $null, pokud ji winget nezná.
+#>
+function Get-WingetInstalledVersion {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Id
+    )
+
+    try {
+        $result = Invoke-WingetQuery -Arguments 'list', '--id', $Id, '--exact', '--accept-source-agreements', '--disable-interactivity'
+        $versions = @(ConvertFrom-WingetUpgradeTable -Text $result.Text | ForEach-Object CurrentVersion)
+    }
+    catch {
+        return $null
+    }
+
+    if ($versions.Count -eq 0 -or $versions -contains 'Unknown') {
+        return $null
+    }
+    return ($versions -join ', ')
+}
+
+<#
+.SYNOPSIS
+Přeloží návratový kód wingetu na českou příčinu a další krok.
+
+.PARAMETER ExitCode
+Návratový kód procesu winget (záporná čísla jsou běžná).
+
+.PARAMETER LogText
+Výstup wingetu; použije se jen pro kód samotného instalátoru.
+
+.OUTPUTS
+System.Management.Automation.PSCustomObject s vlastnostmi Hex, Success, Cause a NextStep.
+#>
+function Resolve-WingetExitCode {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [int]$ExitCode,
+
+        [Parameter()]
+        [AllowEmptyString()]
+        [string]$LogText = ''
+    )
+
+    $hex = '0x{0:X8}' -f $ExitCode
+    if ($ExitCode -eq 0) {
+        $info = @('Aktualizace proběhla.', '')
+    }
+    elseif ($script:ExitCodeInfo.ContainsKey($hex)) {
+        $info = $script:ExitCodeInfo[$hex]
+    }
+    else {
+        $cause = 'Winget skončil s kódem {0}.' -f $hex
+        try {
+            $description = @((Invoke-WingetQuery -Arguments 'error', $hex, '--disable-interactivity').Text -split "`r?`n" |
+                Where-Object { $_.Trim() -ne '' })
+            if ($description.Count -ge 2) {
+                $cause = '{0} ({1})' -f $description[1].Trim(), $hex
+            }
+        }
+        catch {
+            # Popis je jen doplněk, kód samotný uživatel uvidí i bez něj.
+        }
+        if ($LogText -match 'exit code:\s*(-?\w+)') {
+            $cause += ' Instalátor vrátil kód {0}.' -f $matches[1]
+        }
+        $info = @($cause, 'Podrobnosti najdeš v logu.')
+    }
+
+    return [PSCustomObject]@{
+        Hex = $hex
+        # Kód 0x8A150109 znamená nainstalováno, jen zbývá restart.
+        Success = ($ExitCode -eq 0 -or $hex -eq '0x8A150109')
+        Cause = $info[0]
+        NextStep = $info[1]
+    }
+}
+
+<#
+.SYNOPSIS
+Určí z průběžného výstupu wingetu, v jaké fázi je aktualizace.
+
+.PARAMETER LogText
+Dosavadní výstup wingetu.
+
+.OUTPUTS
+System.String - 'Starting', 'Downloading', 'Verifying', 'Installing' nebo 'Finished'.
+#>
+function Get-WingetPhase {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string]$LogText
+    )
+
+    # Od nejpozdější fáze, protože log obsahuje i řádky těch předchozích.
+    if ($LogText -match 'Successfully installed') { return 'Finished' }
+    if ($LogText -match 'Starting package (install|uninstall)') { return 'Installing' }
+    if ($LogText -match 'Successfully verified') { return 'Verifying' }
+    if ($LogText -match '(?m)^\s*Downloading ') { return 'Downloading' }
+    return 'Starting'
+}
+
+<#
+.SYNOPSIS
+Připraví cestu pro log aktualizace a smaže nejstarší logy nad limit.
+
+.PARAMETER Id
+Identifikátor aplikace ve wingetu.
+
+.OUTPUTS
+System.String
+#>
+function New-WingetLogPath {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Id
+    )
+
+    $directory = (New-Item -ItemType Directory -Path $script:LogDirectory -Force).FullName
+    Get-ChildItem -LiteralPath $directory -Filter 'winget_*.log' |
+        Sort-Object -Property LastWriteTime -Descending |
+        Select-Object -Skip ($script:MaxLogCount - 1) |
+        Remove-Item -ErrorAction SilentlyContinue
+
+    return Join-Path -Path $directory -ChildPath ('winget_{0}_{1}.log' -f (Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'), ($Id -replace '[^\w.+-]', '_'))
+}
+
+<#
+.SYNOPSIS
+Aktualizuje jednu aplikaci a ověří, jestli se její verze opravdu změnila.
+
+.DESCRIPTION
+Blokuje do konce instalace, volej ji mimo UI vlákno.
+
+.PARAMETER Id
+Identifikátor aplikace ve wingetu.
+
+.PARAMETER LogPath
+Soubor, do kterého winget průběžně zapisuje výstup (viz New-WingetLogPath).
+
+.OUTPUTS
+Objekt s vlastnostmi ExitCode, Hex, Success, Cause, NextStep, VersionChanged a LogPath.
+VersionChanged je $null, pokud verzi nejde zjistit.
+#>
+function Invoke-WingetUpgrade {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Id,
+
+        [Parameter(Mandatory = $true)]
+        [string]$LogPath
+    )
+
+    $versionBefore = Get-WingetInstalledVersion -Id $Id
+    $result = Invoke-WingetCommand -OutputPath $LogPath -Arguments @(
+        'upgrade', '--id', $Id, '--exact', '--silent', '--include-unknown',
+        '--accept-source-agreements', '--accept-package-agreements', '--disable-interactivity'
+    )
+    $resolved = Resolve-WingetExitCode -ExitCode $result.ExitCode -LogText $result.Text
+
+    $versionChanged = $null
+    if ($result.ExitCode -eq 0) {
+        $versionAfter = Get-WingetInstalledVersion -Id $Id
+        if ($null -ne $versionBefore -and $null -ne $versionAfter) {
+            $versionChanged = $versionBefore -ne $versionAfter
+        }
+        if ($versionChanged -eq $false) {
+            $resolved.Cause = 'Dokončeno, ale verze se nezměnila.'
+            $resolved.NextStep = 'Restartuj aplikaci nebo počítač a obnov seznam.'
+        }
+    }
+
+    return [PSCustomObject]@{
+        ExitCode = $result.ExitCode
+        Hex = $resolved.Hex
+        Success = $resolved.Success
+        Cause = $resolved.Cause
+        NextStep = $resolved.NextStep
+        VersionChanged = $versionChanged
+        LogPath = $LogPath
+    }
+}
+
+Export-ModuleMember -Function Get-AvailableSoftwareUpdates, ConvertFrom-WingetUpgradeTable, Resolve-WingetExitCode, Get-WingetPhase, New-WingetLogPath, Invoke-WingetUpgrade
