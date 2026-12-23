@@ -23,11 +23,11 @@ Osobní startup dashboard. Další milník: postranní panel.
 
 ## Rozpracováno
 
-- Nic. Nastavení je hotové ve větvi `nastaveni`. Spuštění po skutečném přihlášení do Windows se vyzkouší, až bude aplikace hotová.
+- Postranní panel: návrh čeká na schválení. Spuštění po skutečném přihlášení do Windows se vyzkouší, až bude aplikace hotová.
 
 ## Další krok
 
-1. **Postranní panel** (vlastní spec): stálý pruh ikon vpravo, funguje jako záložky. Vždy je otevřený právě jeden panel, klik na jinou ikonu ho vymění, klik na stejnou ho nezavře. Velikost okna se **nemění**. Každý panel vlastní soubor v `ui/panels/`. Pořadí: Zprávy → Aplikace (převezme rychlé spuštění) → Hry (Steam) → Fotky a videa ze složky.
+1. **Postranní panel** podle `docs/specs/2026-12-23-postranni-panel.md`: pruh ikon + Zprávy + Aplikace → Hry (Steam) → Fotky a videa.
 
 ## Otevřené otázky / slepé uličky
 
