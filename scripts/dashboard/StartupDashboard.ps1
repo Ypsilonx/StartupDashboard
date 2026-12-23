@@ -15,6 +15,7 @@ Add-Type -AssemblyName System.Drawing
 # UI soubory se načítají přes dot-sourcing, protože obsluha událostí sdílí proměnné ($form,
 # $statusLabel, $script:Palette...). Na pořadí záleží: panely používají prvky vytvořené dřív.
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\Theme.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareJobs.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareWindow.ps1')
 
 $localConfigPath = Join-Path -Path $PSScriptRoot -ChildPath 'DashboardConfig.local.json'
@@ -189,6 +190,21 @@ $openSystemButton.Add_Click({ Start-Process 'ms-settings:about' })
 $openSoftwareButton.Add_Click({ Show-SoftwareWindow })
 $refreshAllButton.Add_Click($refreshWeatherAndNews)
 $closeButton.Add_Click({ $form.Close() })
+
+$form.Add_FormClosing({
+    param($sender, $e)
+    if ($e.CloseReason -eq [System.Windows.Forms.CloseReason]::UserClosing -and (Test-SoftwareUpgradeRunning)) {
+        $answer = [System.Windows.Forms.MessageBox]::Show(
+            $sender,
+            ("Právě se aktualizuje {0}.`n`nInstalace doběhne i po zavření dashboardu, ale výsledek neuvidíš. Zavřít?" -f $script:SoftwareState.Upgrade.Name),
+            'Dashboard',
+            [System.Windows.Forms.MessageBoxButtons]::YesNo,
+            [System.Windows.Forms.MessageBoxIcon]::Warning
+        )
+        $e.Cancel = $answer -ne [System.Windows.Forms.DialogResult]::Yes
+    }
+})
+$form.Add_FormClosed({ Remove-SoftwareNotification })
 
 & $applyDashboardTheme
 
