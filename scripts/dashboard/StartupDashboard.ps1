@@ -25,13 +25,25 @@ Add-Type -AssemblyName System.Drawing
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareHidden.ps1')
 
 $localConfigPath = Join-Path -Path $PSScriptRoot -ChildPath 'DashboardConfig.local.json'
-if (Test-Path -LiteralPath $localConfigPath) {
-    $config = Get-DashboardConfig -ConfigPath $localConfigPath
-    $script:ActiveConfigPath = $localConfigPath
+try {
+    if (Test-Path -LiteralPath $localConfigPath) {
+        $config = Get-DashboardConfig -ConfigPath $localConfigPath
+        $script:ActiveConfigPath = $localConfigPath
+    }
+    else {
+        $config = Get-DashboardConfig
+        $script:ActiveConfigPath = Join-Path -Path $PSScriptRoot -ChildPath 'DashboardConfig.json'
+    }
 }
-else {
-    $config = Get-DashboardConfig
-    $script:ActiveConfigPath = Join-Path -Path $PSScriptRoot -ChildPath 'DashboardConfig.json'
+catch {
+    # Dashboard běží bez konzole, chybu by jinak nikdo neviděl.
+    [System.Windows.Forms.MessageBox]::Show(
+        ("Konfiguraci se nepodařilo načíst.`n`n{0}" -f $_.Exception.Message),
+        'Startup dashboard',
+        [System.Windows.Forms.MessageBoxButtons]::OK,
+        [System.Windows.Forms.MessageBoxIcon]::Error
+    ) | Out-Null
+    throw
 }
 $location = $config.location
 $newsCachePath = Join-Path -Path $PSScriptRoot -ChildPath 'NewsCache.json'
@@ -160,7 +172,7 @@ $form.Add_FormClosing({
 })
 $form.Add_FormClosed({
     $script:DashboardRefreshTimer.Stop()
-    $script:BackgroundJobTimer.Stop()
+    Stop-BackgroundJobs
     Remove-SoftwareNotification
 })
 

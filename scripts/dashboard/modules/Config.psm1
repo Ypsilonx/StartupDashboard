@@ -69,7 +69,11 @@ function Save-DashboardConfig {
     )
 
     $json = $Config | ConvertTo-Json -Depth 5
-    Set-Content -LiteralPath $ConfigPath -Value $json -Encoding UTF8
+    # Zápis vedle a výměna najednou: přerušený zápis nesmí nechat prázdnou konfiguraci.
+    $fullPath = (Resolve-Path -LiteralPath $ConfigPath).ProviderPath
+    $temporaryPath = "$fullPath.tmp"
+    Set-Content -LiteralPath $temporaryPath -Value $json -Encoding UTF8
+    [System.IO.File]::Move($temporaryPath, $fullPath, $true)
 }
 
 <#

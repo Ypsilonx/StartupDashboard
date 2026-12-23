@@ -18,6 +18,9 @@ Kód úlohy. První parametr je vždy složka s moduly, protože úloha moduly h
 .PARAMETER ArgumentList
 Další argumenty úlohy.
 
+.PARAMETER OnOutput
+Volitelný blok volaný v UI vlákně průběžně pro každý výsledek; ten se pak už nepředává do OnComplete.
+
 .PARAMETER OnComplete
 Blok volaný v UI vlákně s parametry $output (pole výsledků) a $errorText (prázdný při úspěchu).
 
@@ -32,6 +35,9 @@ function Start-BackgroundJob {
         [Parameter()]
         [object[]]$ArgumentList = @(),
 
+        [Parameter()]
+        [scriptblock]$OnOutput,
+
         [Parameter(Mandatory = $true)]
         [scriptblock]$OnComplete
     )
@@ -39,6 +45,7 @@ function Start-BackgroundJob {
     $moduleDirectory = Join-Path -Path $PSScriptRoot -ChildPath '..\modules'
     $script:BackgroundJobs.Add(@{
         Job = Start-ThreadJob -ScriptBlock $ScriptBlock -ArgumentList (@($moduleDirectory) + $ArgumentList)
+        OnOutput = $OnOutput
         OnComplete = $OnComplete
     })
     $script:BackgroundJobTimer.Start()
@@ -53,7 +60,14 @@ System.Void
 #>
 function Update-BackgroundJobs {
     foreach ($entry in $script:BackgroundJobs.ToArray()) {
-        if ($entry.Job.State -notin 'Completed', 'Failed', 'Stopped') {
+        # Stav se čte před výsledky, aby se neztratil výstup vzniklý mezi oběma kroky.
+        $isFinished = $entry.Job.State -in 'Completed', 'Failed', 'Stopped'
+        if ($null -ne $entry.OnOutput) {
+            foreach ($item in @(Receive-Job -Job $entry.Job -ErrorAction SilentlyContinue)) {
+                & $entry.OnOutput $item
+            }
+        }
+        if (-not $isFinished) {
             continue
         }
 
@@ -72,5 +86,19 @@ function Update-BackgroundJobs {
 
     if ($script:BackgroundJobs.Count -eq 0) {
         $script:BackgroundJobTimer.Stop()
+    }
+}
+
+<#
+.SYNOPSIS
+Při zavření dashboardu přestane sledovat úlohy a požádá je o ukončení, jinak by skrytý proces čekal.
+
+.OUTPUTS
+System.Void
+#>
+function Stop-BackgroundJobs {
+    $script:BackgroundJobTimer.Stop()
+    foreach ($entry in $script:BackgroundJobs.ToArray()) {
+        $entry.Job.StopJobAsync()
     }
 }

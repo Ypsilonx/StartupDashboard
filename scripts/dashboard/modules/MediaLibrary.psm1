@@ -27,16 +27,18 @@ public static extern int SHCreateItemFromParsingName(string path, IntPtr context
 public static extern bool DeleteObject(IntPtr handle);
 
 // Vrátí HBITMAP, nebo nulu. Volající ho musí uvolnit přes DeleteObject.
-public static IntPtr GetBitmap(string path, int width, int height, int flags)
+public static IntPtr GetBitmap(string path, int width, int height, int flags, out int result)
 {
     Guid id = typeof(IShellItemImageFactory).GUID;
     IShellItemImageFactory factory;
-    if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref id, out factory) != 0) { return IntPtr.Zero; }
+    result = SHCreateItemFromParsingName(path, IntPtr.Zero, ref id, out factory);
+    if (result != 0) { return IntPtr.Zero; }
     try
     {
         IntPtr bitmap;
         NativeSize size = new NativeSize { Width = width, Height = height };
-        return factory.GetImage(size, flags, out bitmap) == 0 ? bitmap : IntPtr.Zero;
+        result = factory.GetImage(size, flags, out bitmap);
+        return result == 0 ? bitmap : IntPtr.Zero;
     }
     finally { Marshal.ReleaseComObject(factory); }
 }
@@ -54,7 +56,7 @@ Cesty ke složkám.
 Nejvyšší počet vrácených souborů.
 
 .OUTPUTS
-PSCustomObject: Files (Path, Name, Modified, IsVideo, IsCloudOnly) od nejnovějších a Missing
+PSCustomObject: Files (Path, Name, Modified, IsVideo) od nejnovějších a Missing
 (složky, které teď nejsou dostupné).
 #>
 function Get-MediaFiles {
@@ -69,10 +71,7 @@ function Get-MediaFiles {
     )
 
     $options = [System.IO.EnumerationOptions]::new()
-    $options.RecurseSubdirectories = $true
     $options.IgnoreInaccessible = $true
-    # Omezení hloubky chrání před odkazem na nadřazenou složku.
-    $options.MaxRecursionDepth = 12
 
     $extensions = [System.Collections.Generic.HashSet[string]]::new([string[]]($script:ImageExtensions + $script:VideoExtensions), [StringComparer]::OrdinalIgnoreCase)
     # Klíčem je cesta, aby se soubor neopakoval, když je vybraná složka i její podsložka.
@@ -83,22 +82,35 @@ function Get-MediaFiles {
             $missing += $folder
             continue
         }
-        foreach ($file in [System.IO.DirectoryInfo]::new($folder).EnumerateFiles('*', $options)) {
-            if ($extensions.Contains($file.Extension)) {
-                $found[$file.FullName] = $file
+        try {
+            $pending = [System.Collections.Generic.Stack[System.IO.DirectoryInfo]]::new()
+            $pending.Push([System.IO.DirectoryInfo]::new($folder))
+            while ($pending.Count -gt 0) {
+                foreach ($entry in $pending.Pop().EnumerateFileSystemInfos('*', $options)) {
+                    if ($entry -is [System.IO.FileInfo]) {
+                        if ($extensions.Contains($entry.Extension)) {
+                            $found[$entry.FullName] = $entry
+                        }
+                    }
+                    # Odkaz na nadřazenou složku by se procházel dokola. Složky OneDrive odkazy nejsou, LinkTarget nemají.
+                    elseif (-not ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -or $null -eq $entry.LinkTarget) {
+                        $pending.Push($entry)
+                    }
+                }
             }
+        }
+        catch {
+            # Disk odpojený během procházení nesmí zahodit výsledky z ostatních složek.
+            $missing += $folder
         }
     }
 
-    # Příznaky Offline, RecallOnOpen a RecallOnDataAccess = obsah je jen v cloudu (OneDrive).
-    $cloudMask = 0x1000 -bor 0x40000 -bor 0x400000
     $files = @($found.Values | Sort-Object LastWriteTime -Descending | Select-Object -First $Limit | ForEach-Object {
         [PSCustomObject]@{
             Path = $_.FullName
             Name = $_.Name
             Modified = $_.LastWriteTime
             IsVideo = $_.Extension -in $script:VideoExtensions
-            IsCloudOnly = ([int]$_.Attributes -band $cloudMask) -ne 0
         }
     })
     return [PSCustomObject]@{ Files = $files; Missing = $missing }
@@ -106,7 +118,7 @@ function Get-MediaFiles {
 
 <#
 .SYNOPSIS
-Vrátí náhled fotky nebo videa z Windows.
+Vrátí náhled fotky nebo videa z Windows. Soubor uložený jen v cloudu se kvůli náhledu nestáhne.
 
 .PARAMETER Path
 Cesta k souboru.
@@ -114,11 +126,9 @@ Cesta k souboru.
 .PARAMETER Size
 Největší rozměr náhledu, poměr stran zůstává.
 
-.PARAMETER CacheOnly
-Použije jen náhled, který už Windows má. Nutné u souborů uložených jen v cloudu, jinak by se stáhly.
-
 .OUTPUTS
-System.Drawing.Bitmap, nebo $null. Uvolňuje ho volající.
+PSCustomObject: Image (System.Drawing.Bitmap, nebo $null; uvolňuje ji volající) a IsPending
+($true = OneDrive náhled teprve chystá, za chvíli je potřeba požádat znovu).
 #>
 function Get-MediaThumbnail {
     [CmdletBinding()]
@@ -127,24 +137,24 @@ function Get-MediaThumbnail {
         [string]$Path,
 
         [Parameter(Mandatory = $true)]
-        [System.Drawing.Size]$Size,
-
-        [Parameter()]
-        [switch]$CacheOnly
+        [System.Drawing.Size]$Size
     )
 
-    # 0x8 = jen skutečný náhled, ne ikona typu souboru; 0x10 = jen z mezipaměti Windows.
-    $flags = if ($CacheOnly) { 0x18 } else { 0x8 }
-    $handle = [StartupDashboard.ShellThumbnail]::GetBitmap($Path, $Size.Width, $Size.Height, $flags)
-    if ($handle -eq [IntPtr]::Zero) {
-        return $null
+    # 0x8 = jen skutečný náhled, ne ikona typu souboru.
+    $result = 0
+    $image = $null
+    $handle = [StartupDashboard.ShellThumbnail]::GetBitmap($Path, $Size.Width, $Size.Height, 0x8, [ref]$result)
+    if ($handle -ne [IntPtr]::Zero) {
+        try {
+            $image = [System.Drawing.Image]::FromHbitmap($handle)
+        }
+        finally {
+            [void][StartupDashboard.ShellThumbnail]::DeleteObject($handle)
+        }
     }
-    try {
-        return [System.Drawing.Image]::FromHbitmap($handle)
-    }
-    finally {
-        [void][StartupDashboard.ShellThumbnail]::DeleteObject($handle)
-    }
+
+    # 0x8004B205 = WTS_E_EXTRACTIONPENDING
+    return [PSCustomObject]@{ Image = $image; IsPending = $result -eq 0x8004B205 }
 }
 
 Export-ModuleMember -Function Get-MediaFiles, Get-MediaThumbnail

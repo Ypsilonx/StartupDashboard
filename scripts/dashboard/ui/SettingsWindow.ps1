@@ -61,7 +61,7 @@ function Show-SettingsWindow {
     $monitorComboBox.Location = New-Object System.Drawing.Point(130, 158)
     $monitorComboBox.Size = New-Object System.Drawing.Size(270, 28)
     $monitorComboBox.Items.AddRange([object[]]$monitorOptions.Text)
-    $monitorComboBox.SelectedIndex = [array]::IndexOf([string[]]$monitorOptions.Id, $script:Settings.Monitor)
+    $monitorComboBox.SelectedIndex = [Math]::Max(0, [array]::IndexOf([string[]]$monitorOptions.Id, $script:Settings.Monitor))
 
     $lockCheckBox = New-Object System.Windows.Forms.CheckBox
     $lockCheckBox.Text = 'Zamknout polohu okna (nepůjde přetáhnout)'
@@ -105,21 +105,24 @@ function Show-SettingsWindow {
         Move-DashboardToMonitor -Monitor $monitorOptions[$monitorComboBox.SelectedIndex].Id
     })
     $saveButton.Add_Click({
+        $previousSettings = $config['settings']
         try {
             $newSettings = @{
                 Theme = [string]($themeButtons | Where-Object { $_.Checked } | Select-Object -First 1).Tag
                 Monitor = $monitorOptions[$monitorComboBox.SelectedIndex].Id
                 LockPosition = $lockCheckBox.Checked
             }
-            if ($autostartCheckBox.Checked -ne $autostartEnabled) {
-                Set-DashboardAutostart -Enabled $autostartCheckBox.Checked
-            }
             $config['settings'] = [PSCustomObject]@{ theme = $newSettings.Theme; monitor = $newSettings.Monitor; lockPosition = $newSettings.LockPosition }
             Save-DashboardConfig -Config $config -ConfigPath $script:ActiveConfigPath
             $script:Settings = $newSettings
+            $previousSettings = $config['settings']
+            if ($autostartCheckBox.Checked -ne $autostartEnabled) {
+                Set-DashboardAutostart -Enabled $autostartCheckBox.Checked
+            }
             $dialog.DialogResult = [System.Windows.Forms.DialogResult]::OK
         }
         catch {
+            $config['settings'] = $previousSettings
             [System.Windows.Forms.MessageBox]::Show(
                 $dialog,
                 ("Nastavení se nepodařilo uložit.`n`n{0}" -f $_.Exception.Message),

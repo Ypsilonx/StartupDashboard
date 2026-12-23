@@ -11,3 +11,4 @@ Thumbs.db
 
 # Výstupy wingetu z aktualizací aplikací
 scripts/dashboard/logs/
+scripts/dashboard/*.tmp

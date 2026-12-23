@@ -3,7 +3,150 @@ $ErrorActionPreference = 'Stop'
 
 <#
 .SYNOPSIS
-Načte přehled zpráv z RSS feedů.
+Přečte text prvního neprázdného podřízeného prvku.
+
+.PARAMETER Node
+Položka feedu.
+
+.PARAMETER Names
+Názvy prvků podle priority. Nejdřív se hledá přesný název, pak název bez ohledu na předponu
+(aby např. media:description nepředběhl description).
+
+.OUTPUTS
+System.String - prázdný řetězec, pokud žádný prvek není.
+#>
+function Get-NewsNodeText {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [System.Xml.XmlNode]$Node,
+
+        [Parameter(Mandatory = $true)]
+        [string[]]$Names
+    )
+
+    foreach ($name in $Names) {
+        foreach ($test in "name()='$name'", "local-name()='$name'") {
+            $child = $Node.SelectSingleNode("*[$test and normalize-space(.)!='']")
+            if ($null -ne $child) {
+                return $child.InnerText.Trim()
+            }
+        }
+    }
+    return ''
+}
+
+<#
+.SYNOPSIS
+Zkrátí popisek článku na čistý text bez HTML.
+
+.PARAMETER Text
+Popisek z feedu.
+
+.OUTPUTS
+System.String
+#>
+function ConvertTo-NewsAnnotation {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string]$Text
+    )
+
+    # Popisky ve feedech často obsahují HTML značky (např. <p>, <img>) a entity (&amp;).
+    $stripped = ($Text -replace '<[^>]+>', ' ') -replace '\s+', ' '
+    $decoded = [System.Net.WebUtility]::HtmlDecode($stripped).Trim()
+    if ($decoded.Length -gt 220) {
+        $decoded = $decoded.Substring(0, 220).TrimEnd() + '…'
+    }
+    return $decoded
+}
+
+<#
+.SYNOPSIS
+Najde odkaz na článek.
+
+.PARAMETER Node
+Položka feedu.
+
+.OUTPUTS
+System.String - prázdný řetězec, pokud odkaz není.
+#>
+function Get-NewsLink {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [System.Xml.XmlNode]$Node
+    )
+
+    # Atom má odkaz v atributu a vedle článku může odkazovat i na komentáře nebo přílohy.
+    $atomLink = $Node.SelectSingleNode("*[local-name()='link' and @href and (not(@rel) or @rel='alternate')]")
+    $candidates = @(
+        Get-NewsNodeText -Node $Node -Names 'link'
+        if ($null -ne $atomLink) { $atomLink.GetAttribute('href') }
+        Get-NewsNodeText -Node $Node -Names 'guid'
+    )
+    return [string]($candidates | Where-Object { $_ -match '^https?://' } | Select-Object -First 1)
+}
+
+<#
+.SYNOPSIS
+Převede obsah RSS nebo Atom feedu na zprávy.
+
+.PARAMETER Xml
+Text feedu.
+
+.PARAMETER SourceName
+Název zdroje.
+
+.PARAMETER MaxItems
+Nejvyšší počet položek.
+
+.OUTPUTS
+Objekty Source, Title, Link, Published (DateTime, nebo $null) a Description.
+#>
+function ConvertFrom-NewsXml {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Xml,
+
+        [Parameter(Mandatory = $true)]
+        [string]$SourceName,
+
+        [Parameter(Mandatory = $true)]
+        [int]$MaxItems
+    )
+
+    $document = [xml]$Xml
+    if ($document.DocumentElement.LocalName -notin 'rss', 'feed', 'RDF') {
+        throw 'Adresa nevrací RSS ani Atom.'
+    }
+
+    foreach ($entry in $document.SelectNodes("//*[local-name()='item' or local-name()='entry']") | Select-Object -First $MaxItems) {
+        $published = $null
+        try {
+            $published = Get-Date (Get-NewsNodeText -Node $entry -Names 'pubDate', 'published', 'updated', 'date')
+        }
+        catch {
+            # Chybějící nebo nečitelné datum zprávu nevyřadí, jen bude na konci seznamu.
+        }
+
+        $title = Get-NewsNodeText -Node $entry -Names 'title'
+        [PSCustomObject]@{
+            Source = $SourceName
+            Title = if ($title -ne '') { $title } else { '(bez názvu)' }
+            Link = Get-NewsLink -Node $entry
+            Published = $published
+            Description = ConvertTo-NewsAnnotation -Text (Get-NewsNodeText -Node $entry -Names 'description', 'summary', 'encoded', 'content')
+        }
+    }
+}
+
+<#
+.SYNOPSIS
+Načte přehled zpráv z RSS a Atom feedů.
 
 .PARAMETER Feeds
 Seznam feedů ve tvaru @{ name = '...'; url = '...' }.
@@ -12,181 +155,47 @@ Seznam feedů ve tvaru @{ name = '...'; url = '...' }.
 Maximální počet položek na jeden feed.
 
 .OUTPUTS
-System.Object[]
+PSCustomObject: Items (zprávy, viz ConvertFrom-NewsXml) a Errors (objekty Source a Message pro
+zdroje, které se nepodařilo načíst).
 #>
 function Get-NewsFeedItems {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
+        [AllowEmptyCollection()]
         [object[]]$Feeds,
 
         [Parameter()]
         [int]$MaxItemsPerFeed = 5
     )
 
-    function Convert-NewsNodeToText {
-        param([Parameter()][object]$Node)
-
-        if ($null -eq $Node) {
-            return ''
-        }
-
-        if ($Node -is [System.Xml.XmlElement]) {
-            return $Node.InnerText.Trim()
-        }
-
-        if ($Node.PSObject.Properties['#text']) {
-            return ([string]$Node.'#text').Trim()
-        }
-
-        return ([string]$Node).Trim()
-    }
-
-    function Convert-NewsNodeToAnnotation {
-        param([Parameter()][object]$Node)
-
-        $raw = Convert-NewsNodeToText -Node $Node
-        if ([string]::IsNullOrWhiteSpace($raw)) {
-            return ''
-        }
-
-        # Popisky ve feedech často obsahují HTML značky (např. <p>, <img>) - pro krátkou
-        # anotaci je odstraníme a dekódujeme HTML entity (&amp; apod.).
-        $stripped = ($raw -replace '<[^>]+>', ' ') -replace '\s+', ' '
-        $decoded = [System.Net.WebUtility]::HtmlDecode($stripped).Trim()
-
-        if ($decoded.Length -gt 220) {
-            $decoded = $decoded.Substring(0, 220).TrimEnd() + '…'
-        }
-
-        return $decoded
-    }
-
-    function Resolve-NewsItemLink {
-        param([Parameter(Mandatory = $true)][object]$Entry)
-
-        $link = Convert-NewsNodeToText -Node $Entry.link
-        if (-not [string]::IsNullOrWhiteSpace($link)) {
-            return $link
-        }
-
-        if ($Entry.link -and $Entry.link.href) {
-            $atomLink = Convert-NewsNodeToText -Node $Entry.link.href
-            if (-not [string]::IsNullOrWhiteSpace($atomLink)) {
-                return $atomLink
-            }
-        }
-
-        if ($Entry.guid) {
-            $guidLink = Convert-NewsNodeToText -Node $Entry.guid
-            if ($guidLink -match '^https?://') {
-                return $guidLink
-            }
-        }
-
-        return ''
-    }
-
-    $items = New-Object System.Collections.Generic.List[object]
-
     # Stahuje se souběžně, jinak by jeden pomalý server zdržel všechny ostatní zdroje.
-    $responses = @($Feeds | ForEach-Object -ThrottleLimit 8 -Parallel {
-        $result = @{ Url = [string]$_.url; Content = ''; Error = '' }
-        if (-not [string]::IsNullOrWhiteSpace($result.Url)) {
-            try {
-                $result.Content = (Invoke-WebRequest -Uri $result.Url -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop).Content
-            }
-            catch {
-                $result.Error = $_.Exception.Message
-            }
+    $responses = @($Feeds | Where-Object { -not [string]::IsNullOrWhiteSpace($_.url) } | ForEach-Object -ThrottleLimit 8 -Parallel {
+        $result = @{ Source = [string]$_.name; Content = ''; Error = '' }
+        try {
+            $result.Content = [string](Invoke-WebRequest -Uri ([string]$_.url) -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop).Content
+        }
+        catch {
+            $result.Error = $_.Exception.Message
         }
         $result
     })
 
-    foreach ($feed in $Feeds) {
-        $sourceName = [string]$feed.name
-        $url = [string]$feed.url
-
-        if ([string]::IsNullOrWhiteSpace($url)) {
-            continue
-        }
-
+    $items = @()
+    $errors = @()
+    foreach ($response in $responses) {
         try {
-            $response = $responses | Where-Object { $_.Url -eq $url } | Select-Object -First 1
             if ($response.Error -ne '') {
                 throw $response.Error
             }
-            [xml]$rss = $response.Content
-            $feedItems = @()
-            if ($rss.rss -and $rss.rss.channel -and $rss.rss.channel.item) {
-                $feedItems = @($rss.rss.channel.item | Select-Object -First $MaxItemsPerFeed)
-            }
-            elseif ($rss.feed -and $rss.feed.entry) {
-                $feedItems = @($rss.feed.entry | Select-Object -First $MaxItemsPerFeed)
-            }
-
-            foreach ($entry in $feedItems) {
-                $published = $null
-                if ($entry.pubDate) {
-                    try {
-                        $published = (Get-Date (Convert-NewsNodeToText -Node $entry.pubDate))
-                    }
-                    catch {
-                        $published = $null
-                    }
-                }
-                elseif ($entry.updated) {
-                    try {
-                        $published = (Get-Date (Convert-NewsNodeToText -Node $entry.updated))
-                    }
-                    catch {
-                        $published = $null
-                    }
-                }
-                elseif ($entry.published) {
-                    try {
-                        $published = (Get-Date (Convert-NewsNodeToText -Node $entry.published))
-                    }
-                    catch {
-                        $published = $null
-                    }
-                }
-
-                $titleText = Convert-NewsNodeToText -Node $entry.title
-                $linkText = Resolve-NewsItemLink -Entry $entry
-                if ([string]::IsNullOrWhiteSpace($titleText)) {
-                    $titleText = '(bez názvu)'
-                }
-
-                $descriptionNode = if ($entry.description) { $entry.description }
-                    elseif ($entry.summary) { $entry.summary }
-                    elseif ($entry.'content:encoded') { $entry.'content:encoded' }
-                    elseif ($entry.content) { $entry.content }
-                    else { $null }
-                $annotationText = Convert-NewsNodeToAnnotation -Node $descriptionNode
-
-                $items.Add([PSCustomObject]@{
-                    Source = $sourceName
-                    Title = $titleText
-                    Link = $linkText
-                    Published = $published
-                    Description = $annotationText
-                })
-            }
+            $items += @(ConvertFrom-NewsXml -Xml $response.Content -SourceName $response.Source -MaxItems $MaxItemsPerFeed)
         }
         catch {
-            $items.Add([PSCustomObject]@{
-                Source = $sourceName
-                Title = ('Chyba načítání feedu: {0}' -f $_.Exception.Message)
-                Link = ''
-                Published = $null
-                Description = ''
-            })
+            $errors += [PSCustomObject]@{ Source = $response.Source; Message = $_.Exception.Message }
         }
     }
 
-    return $items |
-        Sort-Object @{ Expression = { if ($null -eq $_.Published) { [datetime]::MinValue } else { $_.Published } }; Descending = $true }
+    return [PSCustomObject]@{ Items = $items; Errors = $errors }
 }
 
-Export-ModuleMember -Function Get-NewsFeedItems
+Export-ModuleMember -Function Get-NewsFeedItems, ConvertFrom-NewsXml

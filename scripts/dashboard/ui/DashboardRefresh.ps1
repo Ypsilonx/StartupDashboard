@@ -76,11 +76,12 @@ function Update-DashboardRefresh {
             $output = @(Receive-Job -Job $job -ErrorAction Stop)
             if ($kind -eq 'Weather') {
                 Show-WeatherSnapshot -Snapshot $output[-1]
+                if ($output[-1].Status -ne 'OK') {
+                    $refresh.Errors += 'počasí ({0})' -f $output[-1].Status
+                }
             }
             else {
-                $script:AllNewsItems = $output
-                & $saveNewsToCache
-                & $renderNewsList
+                Show-NewsResult -Result $output[-1]
             }
         }
         catch {
@@ -102,6 +103,36 @@ function Update-DashboardRefresh {
     }
     else {
         'Stav: nepodařilo se načíst {0}' -f ($refresh.Errors -join ', ')
+    }
+}
+
+<#
+.SYNOPSIS
+Zobrazí a uloží načtené zprávy. Zdroje, které selhaly, si nechají dosavadní zprávy.
+
+.PARAMETER Result
+Výsledek Get-NewsFeedItems.
+
+.OUTPUTS
+System.Void
+#>
+function Show-NewsResult {
+    param(
+        [Parameter(Mandatory = $true)]
+        [object]$Result
+    )
+
+    # Bez toho by start bez připojení smazal i zprávy uložené z minula.
+    $failedSources = @($Result.Errors | ForEach-Object Source)
+    $kept = @($script:AllNewsItems | Where-Object { $_.Source -in $failedSources })
+    $script:AllNewsItems = @(@($Result.Items) + $kept | Sort-Object @{ Expression = { if ($null -eq $_.Published) { [datetime]::MinValue } else { $_.Published } }; Descending = $true })
+    if ($Result.Items.Count -gt 0) {
+        & $saveNewsToCache
+    }
+    & $renderNewsList
+
+    if ($failedSources.Count -gt 0) {
+        $script:DashboardRefresh.Errors += 'zprávy z {0} ({1})' -f ($failedSources -join ', '), $Result.Errors[0].Message
     }
 }
 

@@ -91,7 +91,7 @@ $newsFilterGrid.AutoSize = $true
 $newsFilterGrid.AutoSizeMode = [System.Windows.Forms.AutoSizeMode]::GrowAndShrink
 $newsFilterGrid.ColumnCount = 3
 $newsFilterGrid.RowCount = 3
-$newsFilterGrid.GrowStyle = [System.Windows.Forms.TableLayoutPanelGrowStyle]::FixedSize
+$newsFilterGrid.GrowStyle = [System.Windows.Forms.TableLayoutPanelGrowStyle]::AddRows
 [void]$newsFilterGrid.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::Percent, 33.34)))
 [void]$newsFilterGrid.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::Percent, 33.33)))
 [void]$newsFilterGrid.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::Percent, 33.33)))

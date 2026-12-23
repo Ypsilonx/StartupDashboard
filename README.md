@@ -24,12 +24,13 @@ Projekt je psaný v PowerShell + WinForms, bez externích knihoven.
 - Filtrování zpráv podle zdroje (checkboxy + ALL jako výchozí).
 - Postranní pruh ikon vpravo — přepíná panely Zprávy, Aplikace, Hry a Fotky a videa, velikost okna se nemění.
 - Panel Hry — nainstalované hry ze Steamu s obaly, naposledy hrané nahoře, kliknutí hru spustí. Čte jen soubory Steamu v počítači, bez přihlášení.
-- Panel Fotky a videa — náhledy 60 nejnovějších souborů z vybraných složek a jejich podsložek, kliknutí soubor otevře ve Windows. Soubory jen čte.
+- Panel Fotky a videa — náhledy 60 nejnovějších souborů z vybraných složek a jejich podsložek, kliknutí soubor otevře ve Windows. Soubory jen čte, ty z OneDrive kvůli náhledu nestahuje.
 - Panel Aplikace — dlaždice jedním klikem spustí aplikaci, tlačítko "+ Přidat" přidá novou (ikona se vytáhne přímo z `.exe`/`.lnk`), pravým klikem jde aplikaci odebrat.
 - Tlačítko "Systém" otevře systémové nastavení Windows (`ms-settings:about`) s HW/SW přehledem počítače.
 - Okno "Software" se seznamem aplikací s dostupnou novou verzí a upgradem přes winget:
   - předem upozorní, že aplikace běží, je nainstalovaná dvakrát nebo ji nejde ověřit, a nabídne její zavření,
   - aktualizuje na pozadí, takže jde dál pracovat; ukazuje fázi, čas a na konci oznámení Windows,
+  - aplikaci, kterou přes winget aktualizovat nejde nebo se aktualizuje sama, jde tlačítkem "Skrýt" vyřadit ze seznamu a přes "Skryté" zase vrátit,
   - neúspěch vysvětlí česky i s dalším krokem a uloží log.
 
 ## Struktura projektu
@@ -55,6 +56,7 @@ scripts/
       DashboardRefresh.ps1, BackgroundJob.ps1, ImageTiles.ps1
       SettingsWindow.ps1, WindowPosition.ps1
       SoftwareWindow.ps1, SoftwareJobs.ps1, SoftwareUpgradeFlow.ps1
+      SoftwareHidden.ps1
       panels/                        # panely přepínané postranním pruhem
         NewsPanel.ps1, NewsActions.ps1, AppsPanel.ps1, GamesPanel.ps1
         MediaPanel.ps1
@@ -64,6 +66,7 @@ scripts/
     logs/                            # výstupy wingetu z upgradů (posledních 20, není v gitu)
 tests/
   Winget.Tests.ps1                   # testy parsování a překladu chyb wingetu
+  News.Tests.ps1                     # testy čtení RSS a Atom
   SteamLibrary.Tests.ps1             # test čtení knihovny Steamu
 ```
 

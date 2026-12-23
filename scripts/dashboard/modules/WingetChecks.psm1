@@ -450,9 +450,15 @@ function Get-UpgradeCheck {
             $canClose = $foreign.Count -eq 0 -and $windowed.Count -gt 0
         }
 
-        # Složka ikony se nebere, může to být jen podsložka aplikace.
-        $installFolders = @($appEntries | ForEach-Object { (Get-EntryFolder -Entry $_).InstallFolder } |
-            Where-Object { $_ -ne '' -and (Test-AppFolder -Path $_) } | Select-Object -Unique)
+        # Do téhle složky může winget instalovat, proto musí být jistá: jediný záznam v registru,
+        # program přímo v ní a uvnitř žádná jiná aplikace. Složka ikony se nebere, může to být podsložka.
+        $installFolder = ''
+        if ($appEntries.Count -eq 1 -and $nestedFolders.Count -eq 0) {
+            $candidate = (Get-EntryFolder -Entry $appEntries[0]).InstallFolder
+            if ((Test-AppFolder -Path $candidate) -and @(Get-FolderProgram -Path $candidate -Depth 0).Count -gt 0) {
+                $installFolder = $candidate
+            }
+        }
 
         [PSCustomObject]@{
             Id = $update.Id
@@ -460,7 +466,7 @@ function Get-UpgradeCheck {
             Text = (($findings | ForEach-Object { $_[1] }) -join ', ')
             Processes = @($blockers | Select-Object -Property Id, Name, Path, StartTime)
             CanClose = $canClose
-            InstallFolder = if ($installFolders.Count -eq 1) { $installFolders[0] } else { '' }
+            InstallFolder = $installFolder
         }
     }
 }

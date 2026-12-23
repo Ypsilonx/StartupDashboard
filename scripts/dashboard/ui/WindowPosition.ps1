@@ -6,7 +6,7 @@
 Vypíše monitory pro výběr v Nastavení.
 
 .PARAMETER Selected
-Uložená volba. Když ten monitor není připojený, zůstane v nabídce, aby ji uložení nepřepsalo.
+Uložená volba. Monitor, který se mezitím stal hlavním, se vybere jako 'Primary'. Když ten monitor není připojený, zůstane v nabídce, aby ji uložení nepřepsalo.
 
 .OUTPUTS
 System.Object[] s vlastnostmi Id ('Primary' nebo název zařízení Windows) a Text.
@@ -26,7 +26,7 @@ function Get-MonitorOptions {
             else { 'dole' }
         $options += [PSCustomObject]@{ Id = $screen.DeviceName; Text = 'Monitor {0} ({1}×{2})' -f $side, $screen.Bounds.Width, $screen.Bounds.Height }
     }
-    if ($Selected -notin $options.Id) {
+    if ($Selected -notin $options.Id -and $Selected -ne $primary.DeviceName) {
         $options += [PSCustomObject]@{ Id = $Selected; Text = 'Nepřipojený monitor' }
     }
     return $options

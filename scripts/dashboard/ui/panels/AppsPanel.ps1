@@ -1,6 +1,6 @@
 # Panel Aplikace: dlaždice pro rychlé spuštění, dialog pro přidání a ukládání.
 # Načítá se přes dot-sourcing ze StartupDashboard.ps1 a sdílí s ním proměnné.
-# Vyžaduje $config a $script:ActiveConfigPath.
+# Vyžaduje ImageTiles.ps1, $config a $script:ActiveConfigPath.
 
 <#
 .SYNOPSIS
@@ -148,6 +148,11 @@ $quickAppsPanel.AutoScroll = $true
 
 $quickAppsToolTip = New-Object System.Windows.Forms.ToolTip
 
+# Jedna nabídka pro všechny dlaždice, cíl se bere z dlaždice, na které se otevřela.
+$quickAppsMenu = New-Object System.Windows.Forms.ContextMenuStrip
+$quickAppsMenu.Add_Opening({ $quickAppsMenu.Tag = $quickAppsMenu.SourceControl.Tag })
+$quickAppsRemoveItem = $quickAppsMenu.Items.Add('Odebrat')
+
 [void]$appsGroup.Controls.Add($quickAppsPanel)
 [void]$appsGroup.Controls.Add($appsHeaderRow)
 
@@ -185,7 +190,8 @@ $quickAppLaunch = {
 }
 
 $renderQuickApps = {
-    $quickAppsPanel.Controls.Clear()
+    $quickAppsToolTip.RemoveAll()
+    Clear-ImageTiles -Panel $quickAppsPanel
     $appsHintLabel.Text = if ($script:QuickApps.Count -eq 0) {
         'Zatím tu nic není. Aplikaci přidáš tlačítkem vpravo.'
     }
@@ -213,6 +219,7 @@ $renderQuickApps = {
             $extractedIcon = [System.Drawing.Icon]::ExtractAssociatedIcon([string]$quickApp.path)
             if ($extractedIcon) {
                 $appButton.Image = $extractedIcon.ToBitmap()
+                $extractedIcon.Dispose()
             }
         }
         catch {
@@ -221,25 +228,18 @@ $renderQuickApps = {
 
         $quickAppsToolTip.SetToolTip($appButton, [string]$quickApp.path)
 
-        $appContextMenu = New-Object System.Windows.Forms.ContextMenuStrip
-        $removeMenuItem = $appContextMenu.Items.Add('Odebrat')
-        $removeMenuItem.Tag = $quickApp
-        $removeMenuItem.Add_Click($quickAppRemove)
-        $appButton.ContextMenuStrip = $appContextMenu
-
+        $appButton.ContextMenuStrip = $quickAppsMenu
         $appButton.Add_Click($quickAppLaunch)
 
         [void]$quickAppsPanel.Controls.Add($appButton)
     }
 }
 
-$quickAppRemove = {
-    param($sender, $e)
-    $appInfo = $sender.Tag
-    [void]$script:QuickApps.Remove($appInfo)
+$quickAppsRemoveItem.Add_Click({
+    [void]$script:QuickApps.Remove($quickAppsMenu.Tag)
     & $saveQuickApps
     & $renderQuickApps
-}
+})
 
 $addQuickAppButton.Add_Click({
     $newApp = Show-AddQuickAppDialog

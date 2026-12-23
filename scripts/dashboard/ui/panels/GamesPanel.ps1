@@ -90,6 +90,7 @@ function Show-Games {
     )
 
     $gamesPanel.SuspendLayout()
+    $gamesToolTip.RemoveAll()
     Clear-ImageTiles -Panel $gamesPanel
     foreach ($item in $Items) {
         $tile = New-ImageTile -ImageSize $script:GameCoverSize -Image $item.Cover -Text $item.Game.Name -Tag $item.Game

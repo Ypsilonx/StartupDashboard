@@ -7,8 +7,13 @@
 $script:MediaThumbnailSize = New-Object System.Drawing.Size(140, 105)
 $script:MediaLimit = 60
 
+# Jak dlouho (s) čekat na náhledy, které OneDrive teprve chystá.
+$script:MediaThumbnailWait = 15
+
 $script:IsLoadingMedia = $false
-$script:IsMediaReloadPending = $false
+$script:MediaLoadId = 0      # výsledky staršího načtení se zahodí
+$script:MediaTiles = @{}     # cesta k souboru -> dlaždice
+$script:MediaHint = ''
 $script:MediaFolders = @($config['mediaFolders'] | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 
 $mediaGroup = New-Object System.Windows.Forms.GroupBox
@@ -93,12 +98,14 @@ function Set-MediaFolders {
         [string[]]$Folders
     )
 
-    $script:MediaFolders = $Folders
+    $previous = $config['mediaFolders']
     $config['mediaFolders'] = $Folders
     try {
         Save-DashboardConfig -Config $config -ConfigPath $script:ActiveConfigPath
+        $script:MediaFolders = $Folders
     }
     catch {
+        $config['mediaFolders'] = $previous
         $statusLabel.Text = 'Stav: složky se nepodařilo uložit - {0}' -f $_.Exception.Message
     }
     Start-MediaLoad
@@ -113,61 +120,87 @@ System.Void
 #>
 function Start-MediaLoad {
     $removeMediaFolderButton.Enabled = $script:MediaFolders.Count -gt 0
-    if ($script:IsLoadingMedia) {
-        # Složky se změnily během načítání, výsledek už by neplatil.
-        $script:IsMediaReloadPending = $true
-        return
-    }
-
+    $script:MediaLoadId++
     if ($script:MediaFolders.Count -eq 0) {
-        Clear-ImageTiles -Panel $mediaPanel
+        $script:IsLoadingMedia = $false
+        Show-MediaFiles -Files @() -Missing @()
         $mediaHintLabel.Text = 'Zatím není vybraná žádná složka.'
         return
     }
 
     $script:IsLoadingMedia = $true
-    $mediaHintLabel.Text = 'Načítám náhledy...'
-    Start-BackgroundJob -ArgumentList $script:MediaFolders, $script:MediaLimit, $script:MediaThumbnailSize -ScriptBlock {
-        param($moduleDirectory, $folders, $limit, $thumbnailSize)
+    $mediaHintLabel.Text = 'Hledám fotky a videa...'
+    Start-BackgroundJob -ArgumentList $script:MediaLoadId, $script:MediaFolders, $script:MediaLimit, $script:MediaThumbnailSize, $script:MediaThumbnailWait -ScriptBlock {
+        param($moduleDirectory, $loadId, $folders, $limit, $thumbnailSize, $maxWait)
         $ErrorActionPreference = 'Stop'
         Import-Module (Join-Path $moduleDirectory 'MediaLibrary.psm1')
         $media = Get-MediaFiles -Folders $folders -Limit $limit
-        [PSCustomObject]@{
-            Missing = $media.Missing
-            Items = @(foreach ($file in $media.Files) {
-                [PSCustomObject]@{
-                    File = $file
-                    Thumbnail = Get-MediaThumbnail -Path $file.Path -Size $thumbnailSize -CacheOnly:$file.IsCloudOnly
+        [PSCustomObject]@{ LoadId = $loadId; Kind = 'Files'; Files = $media.Files; Missing = $media.Missing }
+
+        $waiting = @($media.Files)
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+        while ($waiting.Count -gt 0) {
+            $next = [System.Collections.Generic.List[object]]::new()
+            foreach ($file in $waiting) {
+                try {
+                    $thumbnail = Get-MediaThumbnail -Path $file.Path -Size $thumbnailSize
                 }
-            })
+                catch {
+                    # Jeden vadný soubor nesmí zastavit ostatní, zůstane mu název.
+                    continue
+                }
+                if ($null -ne $thumbnail.Image) {
+                    [PSCustomObject]@{ LoadId = $loadId; Kind = 'Thumbnail'; Path = $file.Path; Image = $thumbnail.Image }
+                }
+                elseif ($thumbnail.IsPending) {
+                    $next.Add($file)
+                }
+            }
+            $waiting = $next.ToArray()
+            if ($waiting.Count -gt 0) {
+                if ($clock.Elapsed.TotalSeconds -gt $maxWait) {
+                    break
+                }
+                Start-Sleep -Milliseconds 1500
+            }
+        }
+        [PSCustomObject]@{ LoadId = $loadId; Kind = 'Done' }
+    } -OnOutput {
+        param($item)
+        if ($item.LoadId -ne $script:MediaLoadId) {
+            if ($item.Kind -eq 'Thumbnail') {
+                $item.Image.Dispose()
+            }
+            return
+        }
+        switch ($item.Kind) {
+            'Files' { Show-MediaFiles -Files $item.Files -Missing $item.Missing }
+            'Thumbnail' {
+                $tile = $script:MediaTiles[$item.Path]
+                $tile.Text = ''
+                $tile.Image = $item.Image
+            }
+            'Done' {
+                $script:IsLoadingMedia = $false
+                $withoutThumbnail = @($script:MediaTiles.Values | Where-Object { $null -eq $_.Image }).Count
+                $mediaHintLabel.Text = if ($withoutThumbnail -gt 0) { '{0} Bez náhledu: {1}.' -f $script:MediaHint, $withoutThumbnail } else { $script:MediaHint }
+            }
         }
     } -OnComplete {
         param($output, $errorText)
-        $script:IsLoadingMedia = $false
-        if ($script:IsMediaReloadPending) {
-            $script:IsMediaReloadPending = $false
-            foreach ($item in @($output | ForEach-Object { $_.Items })) {
-                if ($null -ne $item.Thumbnail) {
-                    $item.Thumbnail.Dispose()
-                }
-            }
-            Start-MediaLoad
-        }
-        elseif ($errorText -ne '') {
+        if ($errorText -ne '') {
+            $script:IsLoadingMedia = $false
             $mediaHintLabel.Text = 'Náhledy se nepodařilo načíst: {0}' -f $errorText
-        }
-        else {
-            Show-Media -Items $output[0].Items -Missing $output[0].Missing
         }
     }
 }
 
 <#
 .SYNOPSIS
-Zobrazí náhledy a uvolní předchozí.
+Zobrazí dlaždice souborů, náhledy se do nich doplní průběžně.
 
-.PARAMETER Items
-Objekty s vlastnostmi File (viz Get-MediaFiles) a Thumbnail (bitmapa, nebo $null).
+.PARAMETER Files
+Soubory z Get-MediaFiles.
 
 .PARAMETER Missing
 Složky, které teď nejsou dostupné.
@@ -175,11 +208,11 @@ Složky, které teď nejsou dostupné.
 .OUTPUTS
 System.Void
 #>
-function Show-Media {
+function Show-MediaFiles {
     param(
         [Parameter(Mandatory = $true)]
         [AllowEmptyCollection()]
-        [object[]]$Items,
+        [object[]]$Files,
 
         [Parameter(Mandatory = $true)]
         [AllowEmptyCollection()]
@@ -187,26 +220,30 @@ function Show-Media {
     )
 
     $mediaPanel.SuspendLayout()
+    $mediaToolTip.RemoveAll()
+    $script:MediaTiles = @{}
     Clear-ImageTiles -Panel $mediaPanel
-    foreach ($item in $Items) {
-        $tile = New-ImageTile -ImageSize $script:MediaThumbnailSize -Image $item.Thumbnail -Text $item.File.Name -Tag $item.File
-        $mediaToolTip.SetToolTip($tile, ('{0} ({1:d. M. yyyy})' -f $item.File.Name, $item.File.Modified))
+    foreach ($file in $Files) {
+        $tile = New-ImageTile -ImageSize $script:MediaThumbnailSize -Text $file.Name -Tag $file
+        $mediaToolTip.SetToolTip($tile, ('{0} ({1:d. M. yyyy})' -f $file.Name, $file.Modified))
         $tile.Add_Click($openMediaFile)
-        if ($item.File.IsVideo) {
+        if ($file.IsVideo) {
             $tile.Add_Paint($paintVideoMark)
         }
+        $script:MediaTiles[$file.Path] = $tile
         [void]$mediaPanel.Controls.Add($tile)
     }
     $mediaPanel.ResumeLayout()
     Update-MediaColors
 
-    $hint = if ($Items.Count -eq 0) { 'Ve vybraných složkách nejsou fotky ani videa.' }
-        elseif ($Items.Count -ge $script:MediaLimit) { '{0} nejnovějších, kliknutím otevřeš.' -f $Items.Count }
-        else { 'Souborů: {0}, kliknutím otevřeš.' -f $Items.Count }
+    $hint = if ($Files.Count -eq 0) { 'Ve vybraných složkách nejsou fotky ani videa.' }
+        elseif ($Files.Count -ge $script:MediaLimit) { '{0} nejnovějších, kliknutím otevřeš.' -f $Files.Count }
+        else { 'Souborů: {0}, kliknutím otevřeš.' -f $Files.Count }
     if ($Missing.Count -gt 0) {
         $hint = 'Nedostupné: {0}. {1}' -f ($Missing -join ', '), $hint
     }
-    $mediaHintLabel.Text = $hint
+    $script:MediaHint = $hint
+    $mediaHintLabel.Text = '{0} Načítám náhledy...' -f $hint
 }
 
 <#
