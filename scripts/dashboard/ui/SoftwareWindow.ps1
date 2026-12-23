@@ -160,11 +160,8 @@ function Show-SoftwareWindow {
     if ($null -eq $script:SoftwareState.Job) {
         Start-SoftwareListJob
     }
-    elseif (Test-SoftwareUpgradeRunning) {
-        Set-SoftwareBusy -Busy $true -Status ('Stav: aktualizuji {0}...' -f $script:SoftwareState.Upgrade.Name)
-    }
     else {
-        Set-SoftwareBusy -Busy $true -Status 'Stav: načítám dostupné aktualizace...'
+        Set-SoftwareBusy -Busy $true -Status $script:SoftwareState.Status
     }
 }
 

@@ -8,6 +8,7 @@ $script:SoftwareState = @{
     Job = $null
     JobKind = ''        # 'List', 'Check', 'Close' nebo 'Upgrade'
     StartedAt = $null
+    Status = ''         # text stavového řádku běžící úlohy
     Upgrade = $null     # položka seznamu, která se právě kontroluje nebo aktualizuje
     LogPath = ''
     Items = @()         # položky seznamu včetně kontroly
@@ -23,13 +24,13 @@ $script:SoftwareNotifyIcon = $null
 
 <#
 .SYNOPSIS
-Zjistí, jestli právě běží aktualizace aplikace.
+Zjistí, jestli právě běží aktualizace aplikace nebo její zavírání před aktualizací.
 
 .OUTPUTS
 System.Boolean
 #>
 function Test-SoftwareUpgradeRunning {
-    return $null -ne $script:SoftwareState.Job -and $script:SoftwareState.JobKind -eq 'Upgrade'
+    return $null -ne $script:SoftwareState.Job -and $script:SoftwareState.JobKind -in 'Close', 'Upgrade'
 }
 
 <#
@@ -69,6 +70,7 @@ function Start-SoftwareJob {
     $moduleDirectory = Join-Path -Path $PSScriptRoot -ChildPath '..\modules'
     $script:SoftwareState.JobKind = $Kind
     $script:SoftwareState.StartedAt = Get-Date
+    $script:SoftwareState.Status = $Status
     $script:SoftwareState.Job = Start-ThreadJob -ScriptBlock $ScriptBlock -ArgumentList (@($moduleDirectory) + $ArgumentList)
     Set-SoftwareBusy -Busy $true -Status $Status
     $script:SoftwareTimer.Start()
@@ -92,12 +94,11 @@ function Start-SoftwareListJob {
         Import-Module (Join-Path $moduleDirectory 'Winget.psm1'), (Join-Path $moduleDirectory 'WingetChecks.psm1')
 
         $updatesInfo = Get-AvailableSoftwareUpdates
-        $checks = @{}
+        $checks = @()
         $checkError = ''
         try {
-            foreach ($check in @(Get-UpgradeCheck -Updates $updatesInfo.Updates)) {
-                $checks[$check.Id] = $check
-            }
+            # Výsledky jsou ve stejném pořadí jako aktualizace; podle Id párovat nejde, může se opakovat.
+            $checks = @(Get-UpgradeCheck -Updates $updatesInfo.Updates)
         }
         catch {
             # Seznam je použitelný i bez kontrol, proto se chyba jen ohlásí.
@@ -107,13 +108,14 @@ function Start-SoftwareListJob {
         [PSCustomObject]@{
             Status = $updatesInfo.Status
             CheckError = $checkError
-            Items = @(foreach ($update in $updatesInfo.Updates) {
+            Items = @(for ($i = 0; $i -lt $updatesInfo.Updates.Count; $i++) {
+                $update = $updatesInfo.Updates[$i]
                 [PSCustomObject]@{
                     Id = $update.Id
                     Name = $update.Name
                     CurrentVersion = $update.CurrentVersion
                     AvailableVersion = $update.AvailableVersion
-                    Check = $checks[$update.Id]
+                    Check = if ($i -lt $checks.Count) { $checks[$i] } else { $null }
                 }
             })
         }
@@ -232,11 +234,22 @@ function Update-SoftwareJob {
     $state.Job = $null
     $state.JobKind = ''
 
-    switch ($jobKind) {
-        'List' { Complete-SoftwareList -Output $output -ErrorText $errorText }
-        'Check' { Complete-SoftwareCheck -Output $output -ErrorText $errorText }
-        'Close' { Complete-SoftwareClose -Output $output -ErrorText $errorText }
-        'Upgrade' { Complete-SoftwareUpgrade -Output $output -ErrorText $errorText }
+    try {
+        switch ($jobKind) {
+            'List' { Complete-SoftwareList -Output $output -ErrorText $errorText }
+            'Check' { Complete-SoftwareCheck -Output $output -ErrorText $errorText }
+            'Close' { Complete-SoftwareClose -Output $output -ErrorText $errorText }
+            'Upgrade' { Complete-SoftwareUpgrade -Output $output -ErrorText $errorText }
+        }
+    }
+    catch {
+        # Bez toho by okno zůstalo zamčené, protože další tik časovače už nepřijde.
+        if ($null -ne $state.Upgrade) {
+            Save-SoftwareResult -Kind 'Error' -Text ('Aktualizaci se nepodařilo spustit: {0}' -f $_.Exception.Message)
+        }
+        else {
+            Set-SoftwareBusy -Busy $false -Status ('Stav: chyba - {0}' -f $_.Exception.Message)
+        }
     }
 }
 
@@ -304,9 +317,13 @@ function Complete-SoftwareUpgrade {
         $kind = 'Error'
         $text = 'Aktualizaci se nepodařilo spustit: {0}' -f $ErrorText
     }
-    elseif ($Output.Success -and $Output.ExitCode -eq 0 -and $Output.VersionChanged -ne $false) {
+    elseif ($Output.VersionChanged -eq $true) {
         $kind = 'Success'
         $text = 'Aktualizováno na {0}' -f $item.AvailableVersion
+    }
+    elseif ($Output.ExitCode -eq 0 -and $null -eq $Output.VersionChanged) {
+        $kind = 'Warning'
+        $text = 'Dokončeno, ale novou verzi nejde ověřit.'
     }
     else {
         # Čekající restart nebo nezměněná verze není chyba, ale ani hotovo.

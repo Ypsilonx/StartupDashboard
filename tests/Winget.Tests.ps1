@@ -48,6 +48,21 @@ Assert-Equal 'tabulka: Id včetně druhé tabulky, bez souhrnu' 'GitHub.Copilot,
 Assert-Equal 'tabulka: název s diakritikou' 'Terminál Windows' $rows[2].Name
 Assert-Equal 'tabulka: verze s mezerou' '7.2.5 (51704)|7.3.0 (55624)|winget' ('{0}|{1}|{2}' -f $rows[3].CurrentVersion, $rows[3].AvailableVersion, $rows[3].Source)
 
+# Winget zarovnává podle šířky na obrazovce, široký znak zabírá dva sloupce.
+$wideTable = @'
+Name             Id             Version Available Source
+--------------------------------------------------------
+腾讯桌面整理     Tencent.Desk   1.0     2.0       winget
+Git              Git.Git        2.55    2.56      winget
+2 upgrades available.
+'@
+$wideRows = @(ConvertFrom-WingetUpgradeTable -Text $wideTable)
+Assert-Equal 'široké znaky neposunou sloupce ani nezahodí další řádky' '腾讯桌面整理|Tencent.Desk|1.0,Git|Git.Git|2.55' (($wideRows | ForEach-Object { '{0}|{1}|{2}' -f $_.Name, $_.Id, $_.CurrentVersion }) -join ',')
+
+$message = ''
+try { $null = ConvertFrom-WingetUpgradeTable -Text ($wideTable -replace '2 upgrades', '3 upgrades') } catch { $message = $_.Exception.Message }
+Assert-Equal 'neúplný seznam = výjimka' 'Výstup wingetu se nepodařilo přečíst celý (2 z 3 aplikací).' $message
+
 $listRow = @(ConvertFrom-WingetUpgradeTable -Text "Name   Id            Version Source`r`n------------------------------------`r`nShareX ShareX.ShareX 22.5.0  winget`r`n")
 Assert-Equal 'tabulka bez sloupce Available' '22.5.0||winget' ('{0}|{1}|{2}' -f $listRow[0].CurrentVersion, $listRow[0].AvailableVersion, $listRow[0].Source)
 Assert-Equal 'žádné aktualizace = prázdný seznam' 0 @(ConvertFrom-WingetUpgradeTable -Text 'No installed package found matching input criteria.').Count
@@ -62,6 +77,7 @@ $running = Resolve-WingetExitCode -ExitCode -1978334975
 Assert-Equal 'záporný kód: běžící aplikace' '0x8A150101|False|Aplikace právě běží.' ('{0}|{1}|{2}' -f $running.Hex, $running.Success, $running.Cause)
 $restart = Resolve-WingetExitCode -ExitCode -1978334967
 Assert-Equal 'restart se počítá jako úspěch' '0x8A150109|True' ('{0}|{1}' -f $restart.Hex, $restart.Success)
+Assert-Equal 'zrušené UAC česky' 'Instalace byla zrušena (např. v okně UAC).' (Resolve-WingetExitCode -ExitCode 0x800704C7).Cause
 $unknown = Resolve-WingetExitCode -ExitCode -1978335226 -LogText 'Installer failed with exit code: 1603'
 Assert-Equal 'neznámý kód: text z wingetu a kód instalátoru' $true ($unknown.Cause -match '0x8A150006' -and $unknown.Cause -match '1603' -and -not $unknown.Success)
 

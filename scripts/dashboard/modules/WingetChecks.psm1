@@ -16,6 +16,9 @@ $script:KnownApps = [ordered]@{
     'Microsoft.PowerShell'              = @{ Processes = @('pwsh'); KeepOpen = $true }
 }
 
+# Do jaké hloubky hledat programy ve složce aplikace.
+$script:ProgramSearchDepth = 3
+
 <#
 .SYNOPSIS
 Načte záznamy o nainstalovaných aplikacích z registru (počítač i uživatel).
@@ -48,7 +51,7 @@ function Get-UninstallEntry {
 Načte běžící procesy se skutečnou cestou (rozbalí symlinky, např. WinGet\Links).
 
 .OUTPUTS
-Objekty Id, Name, Path a SessionId. Path je prázdná, pokud ji nejde přečíst.
+Objekty Id, Name, Path, SessionId a StartTime. Path je prázdná a StartTime $null, pokud je nejde přečíst.
 #>
 function Get-RunningProcess {
     [CmdletBinding()]
@@ -70,9 +73,18 @@ function Get-RunningProcess {
             }
         }
 
+        $startTime = $null
+        try {
+            $startTime = $process.StartTime
+        }
+        catch {
+            # Procesy správce a služby čas spuštění neprozradí; ty se stejně nezavírají.
+        }
+
         [PSCustomObject]@{
             Id = $process.Id
             Name = $process.ProcessName
+            StartTime = $startTime
             Path = if ($path -ne '') { $resolvedPaths[$path] } else { '' }
             SessionId = $process.SessionId
         }
@@ -121,7 +133,104 @@ function Test-AppFolder {
 
 <#
 .SYNOPSIS
+Převede cestu z registru na skutečnou, aby šla porovnat s cestou procesu.
+
+.PARAMETER Path
+Cesta, i s uvozovkami, lomítky "/" nebo přes junction.
+
+.OUTPUTS
+System.String - prázdný řetězec, pokud nejde o absolutní cestu.
+#>
+function Resolve-AppPath {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string]$Path
+    )
+
+    $trimmed = $Path.Trim().Trim('"')
+    if ($trimmed -notmatch '^[A-Za-z]:[\\/]') {
+        return ''
+    }
+
+    try {
+        $fullPath = [System.IO.Path]::GetFullPath($trimmed).TrimEnd('\')
+        if ([System.IO.Directory]::Exists($fullPath)) {
+            $target = [System.IO.Directory]::ResolveLinkTarget($fullPath, $true)
+            if ($null -ne $target) {
+                return $target.FullName.TrimEnd('\')
+            }
+        }
+        return $fullPath
+    }
+    catch {
+        return ''
+    }
+}
+
+<#
+.SYNOPSIS
+Najde programy ve složce aplikace, bez odinstalátorů.
+
+.PARAMETER Path
+Složka aplikace.
+
+.PARAMETER Depth
+Kolik úrovní podsložek prohledat.
+
+.OUTPUTS
+System.String[] - úplné cesty k EXE.
+#>
+function Get-FolderProgram {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Path,
+
+        [Parameter(Mandatory = $true)]
+        [int]$Depth
+    )
+
+    $options = [System.IO.EnumerationOptions]::new()
+    $options.RecurseSubdirectories = $Depth -gt 0
+    $options.MaxRecursionDepth = $Depth
+    $options.IgnoreInaccessible = $true
+    return @([System.IO.Directory]::EnumerateFiles($Path, '*.exe', $options) |
+        Where-Object { [System.IO.Path]::GetFileName($_) -notmatch '^unins' })
+}
+
+<#
+.SYNOPSIS
+Vrátí složky, na které odkazuje záznam v registru, bez ověření.
+
+.PARAMETER Entry
+Záznam z Get-UninstallEntry.
+
+.OUTPUTS
+Objekt InstallFolder a IconFolder, chybějící je prázdný řetězec.
+#>
+function Get-EntryFolder {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [object]$Entry
+    )
+
+    # DisplayIcon bývá "cesta\app.exe,0".
+    $icon = Resolve-AppPath -Path ($Entry.DisplayIcon -replace ',\s*-?\d+\s*$', '')
+    return [PSCustomObject]@{
+        InstallFolder = Resolve-AppPath -Path $Entry.InstallLocation
+        IconFolder = if ($icon -ne '') { [string][System.IO.Path]::GetDirectoryName($icon) } else { '' }
+    }
+}
+
+<#
+.SYNOPSIS
 Najde instalační složky aplikace podle záznamů z registru.
+
+.DESCRIPTION
+Složka bez jediného programu se nebere: hledání procesů by v ní nic nenašlo a vyšlo by falešné "OK".
 
 .PARAMETER Entries
 Záznamy z Get-UninstallEntry patřící aplikaci.
@@ -138,23 +247,49 @@ function Get-AppFolder {
     )
 
     $folders = foreach ($entry in $Entries) {
-        $location = $entry.InstallLocation.Trim().Trim('"').TrimEnd('\')
-        if (Test-AppFolder -Path $location) {
-            $location
-            continue
+        $entryFolder = Get-EntryFolder -Entry $entry
+        if ((Test-AppFolder -Path $entryFolder.InstallFolder) -and @(Get-FolderProgram -Path $entryFolder.InstallFolder -Depth $script:ProgramSearchDepth).Count -gt 0) {
+            $entryFolder.InstallFolder
         }
-
-        # DisplayIcon bývá "cesta\app.exe,0".
-        $icon = ($entry.DisplayIcon -replace ',\s*-?\d+\s*$', '').Trim().Trim('"')
-        if ($icon -match '^[A-Za-z]:\\.+\\') {
-            $iconFolder = [System.IO.Path]::GetDirectoryName($icon)
-            if (Test-AppFolder -Path $iconFolder) {
-                $iconFolder
-            }
+        elseif ((Test-AppFolder -Path $entryFolder.IconFolder) -and @(Get-FolderProgram -Path $entryFolder.IconFolder -Depth 0).Count -gt 0) {
+            $entryFolder.IconFolder
         }
     }
 
     return @($folders | Select-Object -Unique)
+}
+
+<#
+.SYNOPSIS
+Zjistí, jestli cesta leží v některé ze složek.
+
+.PARAMETER Path
+Cesta k souboru.
+
+.PARAMETER Folders
+Složky bez lomítka na konci.
+
+.OUTPUTS
+System.Boolean
+#>
+function Test-PathInFolder {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string]$Path,
+
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyCollection()]
+        [string[]]$Folders
+    )
+
+    foreach ($folder in $Folders) {
+        if ($Path.StartsWith("$folder\", [StringComparison]::OrdinalIgnoreCase)) {
+            return $true
+        }
+    }
+    return $false
 }
 
 <#
@@ -223,7 +358,7 @@ Položky z Get-AvailableSoftwareUpdates.
 .OUTPUTS
 Pro každou položku objekt s vlastnostmi:
 Id, State ('Running', 'Duplicate', 'UnknownVersion', 'Unverified', 'Ok' - platí první, který sedí),
-Text (všechny nálezy česky), Processes (Id, Name, Path) a CanClose (smí se nabídnout zavření).
+Text (všechny nálezy česky), Processes (Id, Name, Path, StartTime) a CanClose (smí se nabídnout zavření).
 #>
 function Get-UpgradeCheck {
     [CmdletBinding()]
@@ -238,6 +373,14 @@ function Get-UpgradeCheck {
     $ownChain = @(Get-OwnProcessChain)
     $ownSession = (Get-Process -Id $PID).SessionId
     $packages = @(Get-AppxPackage)
+    $entryFolders = @(foreach ($entry in $entries) {
+        $entryFolder = Get-EntryFolder -Entry $entry
+        foreach ($path in $entryFolder.InstallFolder, $entryFolder.IconFolder) {
+            if ($path -ne '') {
+                [PSCustomObject]@{ Name = $entry.Name; Path = $path }
+            }
+        }
+    })
 
     foreach ($update in $Updates) {
         $knownApp = @{}
@@ -255,18 +398,22 @@ function Get-UpgradeCheck {
         }
         $processNames = @(if ($knownApp.ContainsKey('Processes')) { $knownApp.Processes })
 
+        # Uvnitř složky můžou být jiné aplikace (hry ve složce Steamu), jejich procesy se nepočítají.
+        $nestedFolders = @($entryFolders | Where-Object {
+            $_.Name -ne $update.Name -and (Test-PathInFolder -Path $_.Path -Folders $folders)
+        } | ForEach-Object Path | Select-Object -Unique)
+
         # Proces správce nebo služba cestu neprozradí, pozná se jen podle názvu EXE ve složce aplikace.
         $folderPrograms = @(foreach ($folder in $folders) {
-            Get-ChildItem -LiteralPath $folder -Filter '*.exe' -File -ErrorAction SilentlyContinue | ForEach-Object BaseName
+            foreach ($program in (Get-FolderProgram -Path $folder -Depth $script:ProgramSearchDepth)) {
+                if (-not (Test-PathInFolder -Path $program -Folders $nestedFolders)) {
+                    [System.IO.Path]::GetFileNameWithoutExtension($program)
+                }
+            }
         })
 
         $blockers = @(foreach ($process in $running) {
-            $matchesFolder = $false
-            foreach ($folder in $folders) {
-                if ($process.Path.StartsWith("$folder\", [StringComparison]::OrdinalIgnoreCase)) {
-                    $matchesFolder = $true
-                }
-            }
+            $matchesFolder = (Test-PathInFolder -Path $process.Path -Folders $folders) -and -not (Test-PathInFolder -Path $process.Path -Folders $nestedFolders)
             if ($matchesFolder -or $process.Name -in $processNames -or ($process.Path -eq '' -and $process.Name -in $folderPrograms)) {
                 $process
             }
@@ -306,8 +453,44 @@ function Get-UpgradeCheck {
             Id = $update.Id
             State = $findings[0][0]
             Text = (($findings | ForEach-Object { $_[1] }) -join ', ')
-            Processes = @($blockers | Select-Object -Property Id, Name, Path)
+            Processes = @($blockers | Select-Object -Property Id, Name, Path, StartTime)
             CanClose = $canClose
+        }
+    }
+}
+
+<#
+.SYNOPSIS
+Vrátí z daných procesů ty, které stále běží.
+
+.DESCRIPTION
+Porovnává i čas spuštění: Windows můžou Id skončeného procesu přidělit úplně jinému programu.
+
+.PARAMETER Processes
+Procesy z Get-UpgradeCheck.
+
+.OUTPUTS
+System.Diagnostics.Process[]
+#>
+function Get-LiveProcess {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [object[]]$Processes
+    )
+
+    foreach ($expected in $Processes) {
+        $process = Get-Process -Id $expected.Id -ErrorAction SilentlyContinue
+        if ($null -eq $process -or $null -eq $expected.StartTime) {
+            continue
+        }
+        try {
+            if ($process.StartTime -eq $expected.StartTime) {
+                $process
+            }
+        }
+        catch {
+            # Proces mezitím skončil.
         }
     }
 }
@@ -320,8 +503,8 @@ Zavře procesy, které brání aktualizaci.
 Bez -Force jen požádá okna o zavření (jako křížek), takže se aplikace může zeptat na uložení práce.
 Blokuje až po dobu limitu, volej ji mimo UI vlákno.
 
-.PARAMETER ProcessId
-Id procesů z čerstvého výsledku Get-UpgradeCheck.
+.PARAMETER Processes
+Procesy z výsledku Get-UpgradeCheck.
 
 .PARAMETER TimeoutSeconds
 Jak dlouho čekat na ukončení.
@@ -330,13 +513,13 @@ Jak dlouho čekat na ukončení.
 Ukončí procesy násilně, neuložená práce se ztratí. Použij až po výslovném potvrzení uživatelem.
 
 .OUTPUTS
-Objekty Id a Name procesů, které stále běží.
+System.Void - jestli něco běží dál, zjisti novým Get-UpgradeCheck.
 #>
 function Stop-UpgradeBlocker {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
-        [int[]]$ProcessId,
+        [object[]]$Processes,
 
         [Parameter()]
         [int]$TimeoutSeconds = 10,
@@ -346,7 +529,7 @@ function Stop-UpgradeBlocker {
     )
 
     $requested = $false
-    foreach ($process in @(Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)) {
+    foreach ($process in @(Get-LiveProcess -Processes $Processes)) {
         if ($Force) {
             Stop-Process -InputObject $process -Force -ErrorAction SilentlyContinue
             $requested = $true
@@ -359,13 +542,10 @@ function Stop-UpgradeBlocker {
     # Aplikace schovaná v liště okno nemá, není na co čekat.
     if ($requested) {
         $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
-        while ([DateTime]::UtcNow -lt $deadline -and @(Get-Process -Id $ProcessId -ErrorAction SilentlyContinue).Count -gt 0) {
+        while ([DateTime]::UtcNow -lt $deadline -and @(Get-LiveProcess -Processes $Processes).Count -gt 0) {
             Start-Sleep -Milliseconds 200
         }
     }
-
-    return @(Get-Process -Id $ProcessId -ErrorAction SilentlyContinue |
-        ForEach-Object { [PSCustomObject]@{ Id = $_.Id; Name = $_.ProcessName } })
 }
 
 Export-ModuleMember -Function Get-UpgradeCheck, Stop-UpgradeBlocker

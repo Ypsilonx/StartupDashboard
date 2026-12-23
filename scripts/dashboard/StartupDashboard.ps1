@@ -195,9 +195,15 @@ $closeButton.Add_Click({ $form.Close() })
 $form.Add_FormClosing({
     param($sender, $e)
     if ($e.CloseReason -eq [System.Windows.Forms.CloseReason]::UserClosing -and (Test-SoftwareUpgradeRunning)) {
+        $question = if ($script:SoftwareState.JobKind -eq 'Close') {
+            "Právě se zavírá {0}, aby se mohla aktualizovat.`n`nKdyž zavřeš dashboard, aktualizace se už nespustí. Zavřít?"
+        }
+        else {
+            "Právě se aktualizuje {0}.`n`nInstalace doběhne i po zavření dashboardu, ale výsledek neuvidíš. Zavřít?"
+        }
         $answer = [System.Windows.Forms.MessageBox]::Show(
             $sender,
-            ("Právě se aktualizuje {0}.`n`nInstalace doběhne i po zavření dashboardu, ale výsledek neuvidíš. Zavřít?" -f $script:SoftwareState.Upgrade.Name),
+            ($question -f $script:SoftwareState.Upgrade.Name),
             'Dashboard',
             [System.Windows.Forms.MessageBoxButtons]::YesNo,
             [System.Windows.Forms.MessageBoxIcon]::Warning

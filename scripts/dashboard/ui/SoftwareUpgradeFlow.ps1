@@ -47,15 +47,16 @@ function Start-SoftwareCloseJob {
     )
 
     $item = $script:SoftwareState.Upgrade
-    $processIds = [int[]]@($item.Check.Processes | ForEach-Object Id)
     Set-SoftwareRowResult -Id $item.Id -Text 'Zavírám aplikaci…'
-    Start-SoftwareJob -Kind 'Close' -Status ('Stav: zavírám {0}...' -f $item.Name) -ArgumentList $processIds, $script:SoftwareCloseTimeout, ([bool]$Force) -ScriptBlock {
-        param($moduleDirectory, $processIds, $timeout, $force)
+    Start-SoftwareJob -Kind 'Close' -Status ('Stav: zavírám {0}...' -f $item.Name) -ArgumentList $item, $script:SoftwareCloseTimeout, ([bool]$Force) -ScriptBlock {
+        param($moduleDirectory, $item, $timeout, $force)
         $ErrorActionPreference = 'Stop'
         Import-Module (Join-Path $moduleDirectory 'WingetChecks.psm1')
+        Stop-UpgradeBlocker -Processes $item.Check.Processes -TimeoutSeconds $timeout -Force:$force
         [PSCustomObject]@{
             Forced = $force
-            Remaining = @(Stop-UpgradeBlocker -ProcessId $processIds -TimeoutSeconds $timeout -Force:$force)
+            # Nová kontrola pozná i procesy, které se mezitím spustily znovu.
+            Check = Get-UpgradeCheck -Updates @($item)
         }
     }
 }
@@ -154,7 +155,7 @@ function Complete-SoftwareCheck {
 Po pokusu o zavření spustí aktualizaci, nebo nabídne násilné ukončení.
 
 .PARAMETER Output
-Objekt s vlastnostmi Forced a Remaining, nebo $null při chybě.
+Objekt s vlastnostmi Forced a Check, nebo $null při chybě.
 
 .PARAMETER ErrorText
 Text chyby úlohy.
@@ -176,7 +177,8 @@ function Complete-SoftwareClose {
         Save-SoftwareResult -Kind 'Error' -Text ('Aplikaci se nepodařilo zavřít: {0}' -f $ErrorText)
         return
     }
-    if ($Output.Remaining.Count -eq 0) {
+    $item.Check = $Output.Check
+    if ($Output.Check.State -ne 'Running') {
         Start-SoftwareUpgradeJob -Item $item
         return
     }
@@ -186,12 +188,13 @@ function Complete-SoftwareClose {
     }
 
     $message = "{0} stále běží. Možná čeká na uložení práce, nebo je schovaná v liště u hodin.`n`nZkus ji ukončit sám a pak klikni na Zkusit znovu. Při násilném ukončení se neuložená práce ztratí." -f $item.Name
-    $choice = Show-SoftwareChoice -Message $message -Choices @(
+    $choices = @(
         @{ Text = 'Zkusit znovu'; Value = 'Retry' }
-        @{ Text = 'Ukončit násilně'; Value = 'Force' }
+        # Co zbylo, může být už jen služba nebo nástroj, a ty se nezavírají.
+        if ($Output.Check.CanClose) { @{ Text = 'Ukončit násilně'; Value = 'Force' } }
         @{ Text = 'Zrušit'; Value = 'Skip' }
     )
-    switch ($choice) {
+    switch (Show-SoftwareChoice -Message $message -Choices $choices) {
         'Retry' { Start-SoftwareCheckJob -Item $item }
         'Force' { Start-SoftwareCloseJob -Force }
         default { Stop-SoftwareUpgradeFlow -Status ('Stav: {0} přeskočeno' -f $item.Name) }

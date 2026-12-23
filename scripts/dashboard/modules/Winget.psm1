@@ -4,6 +4,9 @@ $ErrorActionPreference = 'Stop'
 $script:LogDirectory = Join-Path -Path $PSScriptRoot -ChildPath '..\logs'
 $script:MaxLogCount = 20
 
+# Limit pro dotazy (seznam, verze, popis chyby). Instalace limit nemá, může trvat dlouho.
+$script:QueryTimeoutSeconds = 120
+
 # Známé kódy wingetu: příčina a další krok pro uživatele. Kódy mimo tabulku doplní 'winget error'.
 $script:ExitCodeInfo = @{
     '0x8A150101' = @('Aplikace právě běží.', 'Zavři ji a zkus aktualizaci znovu.')
@@ -12,6 +15,7 @@ $script:ExitCodeInfo = @{
     '0x8A150102' = @('Právě probíhá jiná instalace.', 'Počkej na její dokončení a zkus to znovu.')
     '0x8A150109' = @('Aktualizace se dokončí až po restartu.', 'Restartuj počítač.')
     '0x8A15010C' = @('Instalace byla zrušena (např. v okně UAC).', 'Zkus ji znovu a potvrď oprávnění správce.')
+    '0x800704C7' = @('Instalace byla zrušena (např. v okně UAC).', 'Zkus ji znovu a potvrď oprávnění správce.')
     '0x8A15002B' = @('Pro tuto instalaci není použitelná aktualizace.', 'Aktualizuj přímo v aplikaci nebo z webu výrobce.')
     '0x8A150011' = @('Stažený instalátor nesouhlasí s kontrolním součtem.', 'Počkej na opravu katalogu wingetu, kontrolu neobcházej.')
     '0x8A150014' = @('Winget aplikaci nenašel.', 'Obnov seznam, možná už je odinstalovaná.')
@@ -31,6 +35,9 @@ Argumenty příkazové řádky wingetu.
 .PARAMETER OutputPath
 Soubor pro výstup.
 
+.PARAMETER TimeoutSeconds
+Po této době se winget ukončí a vyhodí se výjimka. 0 = bez limitu.
+
 .OUTPUTS
 System.Management.Automation.PSCustomObject s vlastnostmi ExitCode a Text.
 #>
@@ -41,13 +48,20 @@ function Invoke-WingetCommand {
         [string[]]$Arguments,
 
         [Parameter(Mandatory = $true)]
-        [string]$OutputPath
+        [string]$OutputPath,
+
+        [Parameter()]
+        [int]$TimeoutSeconds = 0
     )
 
     $process = Start-Process -FilePath 'winget' -ArgumentList $Arguments -RedirectStandardOutput $OutputPath -WindowStyle Hidden -PassThru
     # Bez načtení Handle by po skončení procesu zůstal ExitCode prázdný.
     $null = $process.Handle
-    $process.WaitForExit()
+    $timeout = if ($TimeoutSeconds -gt 0) { $TimeoutSeconds * 1000 } else { -1 }
+    if (-not $process.WaitForExit($timeout)) {
+        $process.Kill($true)
+        throw ('winget neodpověděl do {0} s' -f $TimeoutSeconds)
+    }
 
     return [PSCustomObject]@{
         ExitCode = $process.ExitCode
@@ -74,7 +88,7 @@ function Invoke-WingetQuery {
 
     $outputPath = [System.IO.Path]::GetTempFileName()
     try {
-        return Invoke-WingetCommand -Arguments $Arguments -OutputPath $outputPath
+        return Invoke-WingetCommand -Arguments $Arguments -OutputPath $outputPath -TimeoutSeconds $script:QueryTimeoutSeconds
     }
     finally {
         Remove-Item -LiteralPath $outputPath -ErrorAction SilentlyContinue
@@ -101,12 +115,17 @@ function ConvertFrom-WingetUpgradeTable {
     )
 
     # Animace průběhu přepisuje řádek přes CR, platí jen text za posledním z nich.
-    $lines = @($Text -split "`r?`n" | ForEach-Object { $_ -replace '^.*\r', '' })
+    # Široké znaky (čínština, japonština...) zabírají v tabulce dva sloupce. Doplněním výplně za
+    # každý z nich odpovídá pozice v řetězci sloupci na obrazovce; z hodnot se výplň zase odstraní.
+    $filler = [string][char]0
+    $wideCharacters = '[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6]'
+    $lines = @($Text -split "`r?`n" | ForEach-Object { $_ -replace '^.*\r', '' -replace $wideCharacters, "`$0$filler" })
 
     # Winget zarovnává sloupce na pevnou šířku znaků (ne vždy 2+ mezerami mezi sloupci),
     # proto se pozice sloupců berou z hlavičky a hodnoty se vyřezávají podle nich.
     $columns = $null
     $headerFound = $false
+    $rows = [System.Collections.Generic.List[object]]::new()
     foreach ($line in $lines) {
         if ($line -match '^Name\s+Id\s+Version(\s+Available)?(\s+Source)?\s*$') {
             $headerFound = $true
@@ -143,18 +162,25 @@ function ConvertFrom-WingetUpgradeTable {
             $source = $line.Substring($columns.Source).Trim()
         }
 
-        [PSCustomObject]@{
-            Name = $line.Substring(0, $columns.Id).Trim()
+        $rows.Add([PSCustomObject]@{
+            Name = $line.Substring(0, $columns.Id).Replace($filler, '').Trim()
             Id = $id
             CurrentVersion = $line.Substring($columns.Version, $versionEnd - $columns.Version).Trim()
             AvailableVersion = $available
             Source = $source
-        }
+        })
     }
 
     if (-not $headerFound -and $Text -notmatch 'No installed package found|No available upgrade found') {
         throw 'Výstup wingetu se nepodařilo přečíst.'
     }
+
+    # Pojistka: neúplný seznam se nesmí tvářit jako úplný.
+    if ($Text -match '(?m)^\s*(\d+) upgrades? available' -and $rows.Count -lt [int]$matches[1]) {
+        throw ('Výstup wingetu se nepodařilo přečíst celý ({0} z {1} aplikací).' -f $rows.Count, $matches[1])
+    }
+
+    return $rows
 }
 
 <#
