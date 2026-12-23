@@ -139,14 +139,15 @@ function Start-SoftwareUpgradeJob {
     )
 
     $logPath = New-WingetLogPath -Id $Item.Id
+    $installFolder = if ($null -ne $Item.Check) { $Item.Check.InstallFolder } else { '' }
     $script:SoftwareState.Upgrade = $Item
     $script:SoftwareState.LogPath = $logPath
     $status = 'Stav: aktualizuji {0}. Můžeš dál pracovat; Windows si může vyžádat potvrzení správce.' -f $Item.Name
-    Start-SoftwareJob -Kind 'Upgrade' -Status $status -ArgumentList $Item.Id, $logPath -ScriptBlock {
-        param($moduleDirectory, $id, $logPath)
+    Start-SoftwareJob -Kind 'Upgrade' -Status $status -ArgumentList $Item.Id, $logPath, $installFolder -ScriptBlock {
+        param($moduleDirectory, $id, $logPath, $installFolder)
         $ErrorActionPreference = 'Stop'
         Import-Module (Join-Path $moduleDirectory 'Winget.psm1')
-        Invoke-WingetUpgrade -Id $id -LogPath $logPath
+        Invoke-WingetUpgrade -Id $id -LogPath $logPath -InstallFolder $installFolder
     }
 }
 

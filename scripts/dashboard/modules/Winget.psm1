@@ -18,6 +18,7 @@ $script:ExitCodeInfo = @{
     '0x800704C7' = @('Instalace byla zrušena (např. v okně UAC).', 'Zkus ji znovu a potvrď oprávnění správce.')
     '0x8A15002B' = @('Pro tuto instalaci není použitelná aktualizace.', 'Aktualizuj přímo v aplikaci nebo z webu výrobce.')
     '0x8A150011' = @('Stažený instalátor nesouhlasí s kontrolním součtem.', 'Počkej na opravu katalogu wingetu, kontrolu neobcházej.')
+    '0x8A15005F' = @('Balíček potřebuje znát složku instalace a tu se nepodařilo zjistit.', 'Aktualizuj přímo v aplikaci nebo z webu výrobce.')
     '0x8A150014' = @('Winget aplikaci nenašel.', 'Obnov seznam, možná už je odinstalovaná.')
 }
 
@@ -375,6 +376,9 @@ Identifikátor aplikace ve wingetu.
 .PARAMETER LogPath
 Soubor, do kterého winget průběžně zapisuje výstup (viz New-WingetLogPath).
 
+.PARAMETER InstallFolder
+Současná složka aplikace. Použije se jen u balíčků, které ji výslovně vyžadují (např. Battle.net).
+
 .OUTPUTS
 Objekt s vlastnostmi ExitCode, Hex, Success, Cause, NextStep, VersionChanged a LogPath.
 VersionChanged je $null, pokud verzi nejde zjistit.
@@ -386,14 +390,24 @@ function Invoke-WingetUpgrade {
         [string]$Id,
 
         [Parameter(Mandatory = $true)]
-        [string]$LogPath
+        [string]$LogPath,
+
+        [Parameter()]
+        [AllowEmptyString()]
+        [string]$InstallFolder = ''
     )
 
     $versionBefore = Get-WingetInstalledVersion -Id $Id
-    $result = Invoke-WingetCommand -OutputPath $LogPath -Arguments @(
+    $arguments = @(
         'upgrade', '--id', $Id, '--exact', '--silent', '--include-unknown',
         '--accept-source-agreements', '--accept-package-agreements', '--disable-interactivity'
     )
+    $result = Invoke-WingetCommand -OutputPath $LogPath -Arguments $arguments
+    # 0x8A15005F = balíček vyžaduje složku. Winget to hlásí ještě před stažením, opakování nic nestojí.
+    if ($InstallFolder -ne '' -and $result.ExitCode -eq 0x8A15005F) {
+        # Uvozovky jsou nutné, Start-Process argumenty s mezerou sám neuzavře.
+        $result = Invoke-WingetCommand -OutputPath $LogPath -Arguments ($arguments + '--location' + ('"{0}"' -f $InstallFolder))
+    }
     $resolved = Resolve-WingetExitCode -ExitCode $result.ExitCode -LogText $result.Text
 
     $versionChanged = $null

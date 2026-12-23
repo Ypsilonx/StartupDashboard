@@ -88,6 +88,20 @@ $phases = foreach ($part in 'Found Git [Git.Git]', 'Downloading https://example.
 }
 Assert-Equal 'fáze průběhu' 'Starting,Downloading,Verifying,Installing,Finished' ($phases -join ',')
 
+# Regrese: Battle.net bez --location skončí chybou 0x8A15005F. Winget se nahradí uvnitř modulu, nic se nespustí.
+$wingetCalls = & (Get-Module Winget) {
+    $script:calls = @()
+    function script:Get-WingetInstalledVersion { $null }
+    function script:Invoke-WingetCommand {
+        param([string[]]$Arguments, [string]$OutputPath)
+        $script:calls += $Arguments -join ' '
+        [PSCustomObject]@{ ExitCode = if ($Arguments -contains '--location') { 0 } else { -1978335137 }; Text = '' }
+    }
+    $upgrade = Invoke-WingetUpgrade -Id 'A.B' -LogPath 'x' -InstallFolder 'C:\Program Files (x86)\App'
+    '{0}|{1}|{2}' -f $script:calls.Count, $upgrade.Success, ($script:calls[-1] -replace '^.*--location ', '')
+}
+Assert-Equal 'vyžadovaná složka se doplní' '2|True|"C:\Program Files (x86)\App"' $wingetCalls
+
 if ($script:Failed -gt 0) {
     Write-Host "Neprošlo: $script:Failed"
     exit 1

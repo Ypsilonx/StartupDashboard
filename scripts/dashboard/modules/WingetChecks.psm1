@@ -358,7 +358,8 @@ Položky z Get-AvailableSoftwareUpdates.
 .OUTPUTS
 Pro každou položku objekt s vlastnostmi:
 Id, State ('Running', 'Duplicate', 'UnknownVersion', 'Unverified', 'Ok' - platí první, který sedí),
-Text (všechny nálezy česky), Processes (Id, Name, Path, StartTime) a CanClose (smí se nabídnout zavření).
+Text (všechny nálezy česky), Processes (Id, Name, Path, StartTime), CanClose (smí se nabídnout zavření)
+a InstallFolder (složka z registru, prázdná, pokud není jednoznačná).
 #>
 function Get-UpgradeCheck {
     [CmdletBinding()]
@@ -449,12 +450,17 @@ function Get-UpgradeCheck {
             $canClose = $foreign.Count -eq 0 -and $windowed.Count -gt 0
         }
 
+        # Složka ikony se nebere, může to být jen podsložka aplikace.
+        $installFolders = @($appEntries | ForEach-Object { (Get-EntryFolder -Entry $_).InstallFolder } |
+            Where-Object { $_ -ne '' -and (Test-AppFolder -Path $_) } | Select-Object -Unique)
+
         [PSCustomObject]@{
             Id = $update.Id
             State = $findings[0][0]
             Text = (($findings | ForEach-Object { $_[1] }) -join ', ')
             Processes = @($blockers | Select-Object -Property Id, Name, Path, StartTime)
             CanClose = $canClose
+            InstallFolder = if ($installFolders.Count -eq 1) { $installFolders[0] } else { '' }
         }
     }
 }
