@@ -20,7 +20,7 @@ Osobní startup dashboard. Aktuální milník: spolehlivé aktualizace přes win
 
 ## Rozpracováno
 
-- Větev `rozdeleni-a-kontroly-winget`, plán `docs/plans/2026-12-23-rozdeleni-a-kontroly-winget.md`. Hotové tasky 1–3 (rozdělení na `modules/` a `ui/`, modul Winget s testy), dál task 4.
+- Větev `rozdeleni-a-kontroly-winget`, plán `docs/plans/2026-12-23-rozdeleni-a-kontroly-winget.md`. Hotové tasky 1–4 (rozdělení na `modules/` a `ui/`, modul Winget s testy, kontroly WingetChecks), dál task 5.
 
 ## Další krok
 
