@@ -18,12 +18,15 @@ Projekt je psaný v PowerShell + WinForms, bez externích knihoven.
 
 - Bezrámečkové, mírně průhledné okno s vlastní hlavičkou — přesun tažením za hlavičku, tlačítka minimalizovat/zavřít.
 - Světlý/tmavý motiv — při startu se odvodí ze systémového nastavení Windows (pokud máš nastavené automatické přepínání motivu Windows v určitou hodinu, dashboard to zohlední při každém spuštění), ručně jde přepnout tlačítkem ☀/☾ v hlavičce.
-- Panel počasí s vizuální ikonou podle aktuální teploty a 7denní předpovědí (scrollovatelná tabulka).
+- Panel počasí s vizuální ikonou podle aktuálního počasí a 7denní předpovědí (scrollovatelná tabulka).
 - Panel zpráv z více RSS zdrojů (ČT24, Seznam Zprávy, České noviny/ČTK, Lupa, Root) s krátkou anotací článku v náhledovém panelu (klik vybere a zobrazí anotaci, dvojklik otevře článek v prohlížeči).
 - Filtrování zpráv podle zdroje (checkboxy + ALL jako výchozí).
 - Rychlé spuštění vybraných aplikací — ikony s jedním klikem spustí aplikaci, tlačítko "+ Přidat" přidá novou (ikona se vytáhne přímo z `.exe`/`.lnk`), pravým klikem jde aplikaci odebrat.
 - Tlačítko "Systém" otevře systémové nastavení Windows (`ms-settings:about`) s HW/SW přehledem počítače.
-- Okno "Software" se seznamem aplikací s dostupnou novou verzí, průběhovým ukazatelem při načítání/upgradu a tlačítkem pro upgrade přes winget.
+- Okno "Software" se seznamem aplikací s dostupnou novou verzí a upgradem přes winget:
+  - předem upozorní, že aplikace běží, je nainstalovaná dvakrát nebo ji nejde ověřit, a nabídne její zavření,
+  - aktualizuje na pozadí, takže jde dál pracovat; ukazuje fázi, čas a na konci oznámení Windows,
+  - neúspěch vysvětlí česky i s dalším krokem a uloží log.
 
 ## Struktura projektu
 
@@ -33,11 +36,23 @@ docs/
 scripts/
   StartupInfo.ps1                    # vstupní skript (wrapper)
   dashboard/
-    StartupDashboard.ps1             # hlavní WinForms UI
-    Dashboard.Core.psm1              # datové funkce (počasí, RSS, aktualizace software)
+    StartupDashboard.ps1             # hlavní skript: načte moduly a UI, sestaví okno
+    modules/                         # datová logika bez UI
+      Config.psm1                    # načtení a uložení konfigurace
+      Weather.psm1                   # počasí (Open-Meteo, ČHMÚ)
+      News.psm1                      # RSS/Atom zprávy
+      Winget.psm1                    # seznam aktualizací, upgrade, překlad chyb
+      WingetChecks.psm1              # kontroly před upgradem, zavírání aplikací
+    ui/                              # WinForms okna a panely
+      Theme.ps1, Header.ps1, WeatherPanel.ps1, QuickApps.ps1
+      NewsPanel.ps1, NewsActions.ps1
+      SoftwareWindow.ps1, SoftwareJobs.ps1, SoftwareUpgradeFlow.ps1
     DashboardConfig.json             # konfigurace lokality, RSS feedů a rychlého spuštění
     DashboardConfig.local.json       # volitelná soukromá konfigurace (není v gitu, má přednost)
     NewsCache.json                   # automaticky generovaná lokální cache zpráv
+    logs/                            # výstupy wingetu z upgradů (posledních 20, není v gitu)
+tests/
+  Winget.Tests.ps1                   # testy parsování a překladu chyb wingetu
 ```
 
 ## Požadavky
@@ -94,7 +109,7 @@ Konfigurační soubor: `scripts/dashboard/DashboardConfig.json`
 Doporučení pro přidání nového feedu:
 - URL musí vracet validní RSS/Atom.
 - Každý zdroj musí mít unikátní `name` (používá se ve filtru zdrojů).
-- Po změně konfigurace stačí dashboard znovu otevřít nebo stisknout "Obnovit dashboard".
+- Změna konfigurace se projeví po novém otevření dashboardu.
 
 ### Rychlé spuštění aplikací
 
@@ -119,7 +134,9 @@ Pro vlastní nastavení vytvoř vedle něj soubor `scripts/dashboard/DashboardCo
 - Filtrování zpráv pracuje pouze nad lokálně načtenými daty (bez síťového volání).
 - Síťové načítání RSS probíhá jen při startu dashboardu a po kliknutí na "Obnovit zprávy" nebo "Obnovit dashboard".
 - Pokud winget není dostupný, sekce aktualizací software zobrazí informativní stav.
-- V okně "Software" se zobrazují jen aplikace s dostupnou novou verzí, každý řádek má vlastní tlačítko "Upgradovat". Winget vrací výstup až po doběhnutí celého příkazu, takže průběhový ukazatel je jen orientační (marquee styl), ne skutečné procento.
+- V okně "Software" se zobrazují jen aplikace s dostupnou novou verzí, každý řádek má vlastní tlačítko "Upgradovat". Najednou běží nejvýš jeden upgrade. Winget na pozadí nehlásí procenta, proto se ukazuje fáze (stahuji, ověřuji, instaluji) a uplynulý čas.
+- Aplikace se zavírá jen po potvrzení a slušně (jako křížkem), násilné ukončení vyžaduje další potvrzení. U nástrojů na příkazové řádce, služeb a terminálů se zavření nenabízí.
+- Velikost okna "Software" a šířky sloupců jsou na začátku `scripts/dashboard/ui/SoftwareWindow.ps1`.
 - Motiv (světlý/tmavý) se čte z registru Windows (`AppsUseLightTheme`) při každém startu — žádný vlastní časovač na přepínání.
 - Míru průhlednosti okna lze upravit v `scripts/dashboard/StartupDashboard.ps1` (proměnná `$dashboardOpacity`, hodnota 0.0–1.0).
 
@@ -138,6 +155,10 @@ Pro vlastní nastavení vytvoř vedle něj soubor `scripts/dashboard/DashboardCo
 - Nejsou data počasí/zpráv:
   - zkontroluj internetové připojení.
   - ověř funkčnost URL v `DashboardConfig.json`.
+
+- Upgrade aplikace selhal:
+  - příčina a další krok jsou ve sloupci "Výsledek", celý výstup otevře tlačítko "Log".
+  - pokud upgrade dlouho stojí ve fázi "Instaluji", hledej na hlavním panelu blikající žádost o oprávnění správce (UAC).
 
 ## Licence
 

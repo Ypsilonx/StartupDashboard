@@ -12,34 +12,50 @@ Doména: [[powershell-workflow]]. Cílí výhradně na **PowerShell 7+** (`pwsh.
 # spuštění
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\StartupInfo.ps1
 
-# kontrola syntaxe (vypíše chyby, jinak OK)
-pwsh -NoProfile -Command '$e=$null; [System.Management.Automation.Language.Parser]::ParseFile("scripts\dashboard\StartupDashboard.ps1", [ref]$null, [ref]$e) | Out-Null; if ($e) { $e } else { "OK" }'
+# kontrola syntaxe všech souborů (vypíše chyby, jinak OK)
+pwsh -NoProfile -Command '$bad = 0; Get-ChildItem scripts, tests -Recurse -Include *.ps1, *.psm1 | ForEach-Object { $e = $null; [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$e) | Out-Null; if ($e) { $bad++; $_.Name; $e } }; if (-not $bad) { "OK" }'
+
+# testy logiky wingetu (nic neinstalují)
+pwsh -NoProfile -File .\tests\Winget.Tests.ps1
 ```
 
-Automatizované testy ani lint nejsou — ověření = syntax-check dotčeného souboru + spuštění a vizuální kontrola UI.
+Lint není, testy pokrývají jen parsování a překlad chyb wingetu (bez Pesteru). Ověření = syntax-check + testy při zásahu do `Winget.psm1` + spuštění a vizuální kontrola UI.
 
 ## Architektura
 
-Vstupní wrapper → WinForms UI → modul s datovou logikou:
+Vstupní wrapper → hlavní skript → UI soubory (`ui/`) → datové moduly (`modules/`):
 
 - `scripts/StartupInfo.ps1` — stabilní vstupní cesta, jen deleguje na `dashboard/StartupDashboard.ps1`.
-- `scripts/dashboard/StartupDashboard.ps1` — veškeré WinForms UI (jeden velký skript): bezrámečkové okno s vlastní hlavičkou, světlý/tmavý motiv (z registru `AppsUseLightTheme`), panely počasí/zpráv/rychlého spuštění, okno Software. Na síť nesahá přímo (výjimka: `Start-Process` pro odkazy a nastavení).
-- `scripts/dashboard/Dashboard.Core.psm1` — datová logika bez WinForms. Exporty: `Get-DashboardConfig`, `Save-DashboardConfig`, `Get-WeatherSnapshot`, `Get-NewsFeedItems`, `Get-AvailableSoftwareUpdates`. Interní: `Convert-WeatherCodeToText`, `Normalize-TextForMatch`, `Get-ChmiCurrentWeather`.
+- `scripts/dashboard/StartupDashboard.ps1` — načte moduly a UI, vytvoří formulář a spodní lištu, obnovuje počasí a zprávy.
+- `scripts/dashboard/modules/*.psm1` — datová logika bez WinForms: `Config`, `Weather`, `News`, `Winget` (seznam, upgrade, překlad kódů), `WingetChecks` (kontroly před upgradem, zavírání procesů).
+- `scripts/dashboard/ui/*.ps1` — WinForms UI. Na síť nesahá přímo (výjimka: `Start-Process` pro odkazy a nastavení).
+  - `Theme`, `Header`, `WeatherPanel`, `QuickApps`, `NewsPanel` (rozložení), `NewsActions` (chování).
+  - `SoftwareWindow` (okno a tabulka), `SoftwareJobs` (práce na pozadí, oznámení), `SoftwareUpgradeFlow` (kontrola → dotaz → zavření → upgrade).
 - `scripts/dashboard/DashboardConfig.json` — veřejná výchozí konfigurace (`location`, `newsFeeds`, `quickApps`), jen neutrální lokalita.
 - `scripts/dashboard/DashboardConfig.local.json` — soukromá konfigurace (gitignore). Pokud existuje, má přednost; UI si aktivní cestu drží v `$script:ActiveConfigPath` a `Save-DashboardConfig` (přidání/odebrání aplikace) zapisuje **tam**, nikdy do veřejného souboru, pokud local existuje.
 - `scripts/dashboard/NewsCache.json` — generovaná cache zpráv (gitignore); při startu se zobrazí, pak proběhne online refresh.
+
+### Pravidla UI
+
+- UI soubory se načítají přes dot-sourcing do společného scope, **ne jako moduly** — obsluha událostí sdílí `$form`, `$statusLabel`, `$script:Palette`. Na pořadí načítání záleží, závislosti má každý soubor v úvodním komentáři.
+- `$PSScriptRoot` uvnitř `ui/*.ps1` ukazuje do `ui/`; cesty k datům předává hlavní skript.
+- Proměnná nastavená uvnitř `& $scriptblock` je lokální. Co má vidět obsluha událostí, musí být `$script:`.
+- Okno Software je nemodální: funkce, která ho vytvoří, hned skončí, proto události čtou jen `$script:SoftwareState`, ne její lokální proměnné.
+- Dlouhá práce běží přes `Start-SoftwareJob` (`Start-ThreadJob` + `Timer`). Úloha nevidí moduly ani proměnné hlavního vlákna, moduly si importuje sama; ovládací prvky mění jen UI vlákno.
 
 ### Datové zdroje
 
 - **Počasí**: Open-Meteo (`api.open-meteo.com`) pro aktuální stav a 7denní předpověď + ČHMÚ (`data-provider.chmi.cz`) pro reálnou teplotu z nejbližší stanice (název stanice vs. `location.name` bez diakritiky přes `Normalize-TextForMatch`). Veřejná IP přes `api.ipify.org`.
 - **Zprávy**: RSS/Atom z konfigurace, parsované přes `[xml]` (RSS `<item>` i Atom `<entry>`).
-- **Software**: `winget upgrade --accept-source-agreements --disable-interactivity`, výstup parsovaný regexem po sloupcích; upgrade jedné aplikace přes `winget upgrade --id ... --exact`.
+- **Software**: `winget upgrade --include-unknown` a `winget upgrade --id ... --exact --silent`. Výstup jde vždy do souboru a čte se jako UTF-8 (konzole mívá ibm852 a rozbila by diakritiku); tabulka se řeže podle pozic sloupců v anglické hlavičce. Při přesměrování winget nehlásí procenta. Modul `Microsoft.WinGet.Client` se nepoužívá, vynechával některé aplikace.
+- **Běžící aplikace**: složka z registru (`InstallLocation`, `DisplayIcon`) nebo MSIX balíčku, výjimky v `$script:KnownApps` ve `WingetChecks.psm1`. Procesy bez čitelné cesty (služby, správce) se párují podle názvu EXE ve složce. Co nejde zjistit, se hlásí jako „Nelze ověřit“, nikdy „OK“.
 
 ### Designová rozhodnutí
 
 - Tlačítko **„Systém“** záměrně otevírá `ms-settings:about`, ne vlastní okno se souhrnem HW/SW.
-- Instalace jako Scheduled Task byla odstraněna a neplánuje se — spouští se ručně.
-- Průhlednost okna: `$dashboardOpacity` v `StartupDashboard.ps1` (~ř. 497).
+- Instalace jako Scheduled Task byla odstraněna a nevrací se. Automatické spouštění přijde v Nastavení přes zástupce ve složce Po spuštění.
+- Násilné ukončení aplikace jen po druhém potvrzení; kontrolní součet instalátoru se nikdy neobchází.
+- Průhlednost okna: `$dashboardOpacity` v `StartupDashboard.ps1`. Velikost a sloupce okna Software: začátek `ui/SoftwareWindow.ps1`.
 
 ## Jazyk
 
