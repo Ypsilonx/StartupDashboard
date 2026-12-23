@@ -3,7 +3,7 @@
 Testy čisté logiky modulu Winget (bez Pesteru, nic neinstalují).
 
 .DESCRIPTION
-Chrání: parsování tabulky wingetu, rozpoznání nečitelného výstupu, překlad kódů a fáze průběhu.
+Chrání: parsování tabulky wingetu, rozpoznání nečitelného výstupu, překlad kódů, fáze průběhu a to, že úklid instalátorů nesáhne na jinou aplikaci.
 Spuštění: pwsh -NoProfile -File tests/Winget.Tests.ps1
 #>
 Set-StrictMode -Version Latest
@@ -78,8 +78,22 @@ Assert-Equal 'záporný kód: běžící aplikace' '0x8A150101|False|Aplikace pr
 $restart = Resolve-WingetExitCode -ExitCode -1978334967
 Assert-Equal 'restart se počítá jako úspěch' '0x8A150109|True' ('{0}|{1}' -f $restart.Hex, $restart.Success)
 Assert-Equal 'zrušené UAC česky' 'Instalace byla zrušena (např. v okně UAC).' (Resolve-WingetExitCode -ExitCode 0x800704C7).Cause
-$unknown = Resolve-WingetExitCode -ExitCode -1978335226 -LogText 'Installer failed with exit code: 1603'
-Assert-Equal 'neznámý kód: text z wingetu a kód instalátoru' $true ($unknown.Cause -match '0x8A150006' -and $unknown.Cause -match '1603' -and -not $unknown.Success)
+$unknown = Resolve-WingetExitCode -ExitCode -1978335226 -LogText 'Installer failed with exit code: 42'
+Assert-Equal 'neznámý kód: text z wingetu a kód instalátoru' $true ($unknown.Cause -match '0x8A150006' -and $unknown.Cause -match '42' -and -not $unknown.Success)
+
+$obs = 'Installer failed with exit code: 6'
+Assert-Equal 'kód 6 se vykládá jen u OBS' 'True|False' ('{0}|{1}' -f ((Resolve-WingetExitCode -ExitCode -1978335226 -LogText $obs -Id 'OBSProject.OBSStudio').Cause -eq 'Soubory OBS se právě používají.'), ((Resolve-WingetExitCode -ExitCode -1978335226 -LogText $obs -Id 'A.B').Cause -match 'OBS'))
+Assert-Equal 'kód 1603 při odebírání staré verze' $true ((Resolve-WingetExitCode -ExitCode -1978335184 -LogText 'Uninstall failed with exit code: 1603').Cause -match 'správce')
+
+$root = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid())
+try {
+    'A.B.1.2', 'A.B.v3', 'A.B.Preview.1.2', 'cache' | ForEach-Object { $null = New-Item -ItemType File -Path "$root\$_\x.exe" -Force }
+    Remove-WingetInstaller -Id 'A.B' -Root $root
+    Assert-Equal 'úklid smaže jen instalátory dané aplikace' 'A.B.Preview.1.2,cache' ((Get-ChildItem $root | Sort-Object Name).Name -join ',')
+}
+finally {
+    Remove-Item -LiteralPath $root -Recurse -Force
+}
 
 $log = ''
 $phases = foreach ($part in 'Found Git [Git.Git]', 'Downloading https://example.com/git.exe', 'Successfully verified installer hash', 'Starting package install...', 'Successfully installed') {

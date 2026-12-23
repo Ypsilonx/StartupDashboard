@@ -31,7 +31,8 @@ Projekt je psaný v PowerShell + WinForms, bez externích knihoven.
   - předem upozorní, že aplikace běží, je nainstalovaná dvakrát nebo ji nejde ověřit, a nabídne její zavření,
   - aktualizuje na pozadí, takže jde dál pracovat; ukazuje fázi, čas a na konci oznámení Windows,
   - aplikaci, kterou přes winget aktualizovat nejde nebo se aktualizuje sama, jde tlačítkem "Skrýt" vyřadit ze seznamu a přes "Skryté" zase vrátit,
-  - neúspěch vysvětlí česky i s dalším krokem a uloží log.
+  - neúspěch vysvětlí česky i s dalším krokem a uloží log,
+  - po každé aktualizaci, i neúspěšné, smaže stažený instalátor.
 
 ## Struktura projektu
 

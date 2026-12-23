@@ -22,6 +22,13 @@ $script:ExitCodeInfo = @{
     '0x8A150014' = @('Winget aplikaci nenašel.', 'Obnov seznam, možná už je odinstalovaná.')
 }
 
+# Kódy samotných instalátorů. Čísla si volí výrobce, proto kód platný jen pro jednu aplikaci má tvar 'Id:kód'.
+$script:InstallerCodeInfo = @{
+    '1603' = @('Instalátor Windows selhal (kód 1603), často kvůli chybějícím právům správce.', 'Aktualizuj přímo v aplikaci nebo spusť instalátor z webu výrobce jako správce.')
+    '3221225786' = @('Instalátor byl přerušen, nejspíš zavřením jeho okna.', 'Obnov seznam. Pokud v něm aplikace zůstala, zkus aktualizaci znovu.')
+    'OBSProject.OBSStudio:6' = @('Soubory OBS se právě používají.', 'Zavři OBS i prohlížeče a zkus to znovu.')
+}
+
 <#
 .SYNOPSIS
 Spustí winget na popředí volajícího vlákna a vrátí návratový kód a výstup.
@@ -263,6 +270,9 @@ Návratový kód procesu winget (záporná čísla jsou běžná).
 .PARAMETER LogText
 Výstup wingetu; použije se jen pro kód samotného instalátoru.
 
+.PARAMETER Id
+Identifikátor aplikace, kvůli kódům platným jen pro ni.
+
 .OUTPUTS
 System.Management.Automation.PSCustomObject s vlastnostmi Hex, Success, Cause a NextStep.
 #>
@@ -274,15 +284,26 @@ function Resolve-WingetExitCode {
 
         [Parameter()]
         [AllowEmptyString()]
-        [string]$LogText = ''
+        [string]$LogText = '',
+
+        [Parameter()]
+        [AllowEmptyString()]
+        [string]$Id = ''
     )
 
+    $installerCode = if ($LogText -match 'exit code:\s*(-?\w+)') { $matches[1] } else { '' }
     $hex = '0x{0:X8}' -f $ExitCode
     if ($ExitCode -eq 0) {
         $info = @('Aktualizace proběhla.', '')
     }
     elseif ($script:ExitCodeInfo.ContainsKey($hex)) {
         $info = $script:ExitCodeInfo[$hex]
+    }
+    elseif ($script:InstallerCodeInfo.ContainsKey("${Id}:$installerCode")) {
+        $info = $script:InstallerCodeInfo["${Id}:$installerCode"]
+    }
+    elseif ($script:InstallerCodeInfo.ContainsKey($installerCode)) {
+        $info = $script:InstallerCodeInfo[$installerCode]
     }
     else {
         $cause = 'Winget skončil s kódem {0}.' -f $hex
@@ -296,8 +317,8 @@ function Resolve-WingetExitCode {
         catch {
             # Popis je jen doplněk, kód samotný uživatel uvidí i bez něj.
         }
-        if ($LogText -match 'exit code:\s*(-?\w+)') {
-            $cause += ' Instalátor vrátil kód {0}.' -f $matches[1]
+        if ($installerCode -ne '') {
+            $cause += ' Instalátor vrátil kód {0}.' -f $installerCode
         }
         $info = @($cause, 'Podrobnosti najdeš v logu.')
     }
@@ -365,10 +386,45 @@ function New-WingetLogPath {
 
 <#
 .SYNOPSIS
+Smaže stažené instalátory jedné aplikace. Winget je po neúspěšné instalaci nechává ležet.
+
+.PARAMETER Id
+Identifikátor aplikace ve wingetu.
+
+.PARAMETER Root
+Složka, kam winget stahuje.
+
+.OUTPUTS
+System.Void
+#>
+function Remove-WingetInstaller {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Id,
+
+        [Parameter()]
+        [string]$Root = (Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath 'WinGet')
+    )
+
+    # Složka se jmenuje Id.verze. Číslice za tečkou odliší např. Microsoft.WindowsTerminal od ...Terminal.Preview.
+    $pattern = '^{0}\.v?\d' -f [regex]::Escape($Id)
+    $folders = @(Get-ChildItem -LiteralPath $Root -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $pattern })
+    foreach ($folder in $folders) {
+        # Některé instalátory běží dál i po skončení wingetu, těm se soubory brát nesmí.
+        $prefix = $folder.FullName + '\'
+        if (@(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) }).Count -eq 0) {
+            Remove-Item -LiteralPath $folder.FullName -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+<#
+.SYNOPSIS
 Aktualizuje jednu aplikaci a ověří, jestli se její verze opravdu změnila.
 
 .DESCRIPTION
-Blokuje do konce instalace, volej ji mimo UI vlákno.
+Blokuje do konce instalace, volej ji mimo UI vlákno. Po skončení smaže stažený instalátor.
 
 .PARAMETER Id
 Identifikátor aplikace ve wingetu.
@@ -408,7 +464,8 @@ function Invoke-WingetUpgrade {
         # Uvozovky jsou nutné, Start-Process argumenty s mezerou sám neuzavře.
         $result = Invoke-WingetCommand -OutputPath $LogPath -Arguments ($arguments + '--location' + ('"{0}"' -f $InstallFolder))
     }
-    $resolved = Resolve-WingetExitCode -ExitCode $result.ExitCode -LogText $result.Text
+    $resolved = Resolve-WingetExitCode -ExitCode $result.ExitCode -LogText $result.Text -Id $Id
+    Remove-WingetInstaller -Id $Id
 
     $versionChanged = $null
     if ($result.ExitCode -eq 0) {
@@ -433,4 +490,4 @@ function Invoke-WingetUpgrade {
     }
 }
 
-Export-ModuleMember -Function Get-AvailableSoftwareUpdates, ConvertFrom-WingetUpgradeTable, Resolve-WingetExitCode, Get-WingetPhase, New-WingetLogPath, Invoke-WingetUpgrade
+Export-ModuleMember -Function Get-AvailableSoftwareUpdates, ConvertFrom-WingetUpgradeTable, Resolve-WingetExitCode, Get-WingetPhase, New-WingetLogPath, Remove-WingetInstaller, Invoke-WingetUpgrade
