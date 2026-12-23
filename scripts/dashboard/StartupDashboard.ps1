@@ -22,6 +22,7 @@ Add-Type -AssemblyName System.Drawing
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareJobs.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareUpgradeFlow.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareWindow.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareHidden.ps1')
 
 $localConfigPath = Join-Path -Path $PSScriptRoot -ChildPath 'DashboardConfig.local.json'
 if (Test-Path -LiteralPath $localConfigPath) {

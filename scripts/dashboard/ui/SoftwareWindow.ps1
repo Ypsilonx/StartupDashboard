@@ -1,6 +1,7 @@
 # Okno Software se seznamem aktualizací, jejich kontrolou a výsledkem.
 # Načítá se přes dot-sourcing ze StartupDashboard.ps1 a sdílí s ním proměnné.
-# Práce na pozadí je v SoftwareJobs.ps1, dotazy před aktualizací v SoftwareUpgradeFlow.ps1.
+# Práce na pozadí je v SoftwareJobs.ps1, dotazy před aktualizací v SoftwareUpgradeFlow.ps1,
+# skryté aplikace v SoftwareHidden.ps1.
 
 # Velikost okna a šířky sloupců - uprav podle vlastního vkusu (sloupec Aplikace vyplní zbytek).
 $script:SoftwareWindowSize = New-Object System.Drawing.Size(1260, 720)
@@ -12,6 +13,7 @@ $script:SoftwareColumns = @(
     @{ Name = 'Result'; Header = 'Výsledek'; Width = 330 }
     @{ Name = 'LogAction'; Header = ''; Width = 60 }
     @{ Name = 'UpgradeAction'; Header = ''; Width = 110 }
+    @{ Name = 'HideAction'; Header = ''; Width = 60 }
 )
 
 <#
@@ -90,6 +92,12 @@ function Show-SoftwareWindow {
     $refreshButton.BackColor = $palette.ButtonBack
     $refreshButton.ForeColor = $palette.ButtonText
 
+    $hiddenButton = New-Object System.Windows.Forms.Button
+    $hiddenButton.Location = New-Object System.Drawing.Point(160, 10)
+    $hiddenButton.Size = New-Object System.Drawing.Size(105, 30)
+    $hiddenButton.BackColor = $palette.ButtonBack
+    $hiddenButton.ForeColor = $palette.ButtonText
+
     $closeWindowButton = New-Object System.Windows.Forms.Button
     $closeWindowButton.Text = 'Zavřít'
     $closeWindowButton.Size = New-Object System.Drawing.Size(100, 30)
@@ -100,8 +108,8 @@ function Show-SoftwareWindow {
 
     $softwareStatusLabel = New-Object System.Windows.Forms.Label
     $softwareStatusLabel.Text = 'Stav: připraveno'
-    $softwareStatusLabel.Location = New-Object System.Drawing.Point(170, 12)
-    $softwareStatusLabel.Size = New-Object System.Drawing.Size(($topPanel.Width - 300), 22)
+    $softwareStatusLabel.Location = New-Object System.Drawing.Point(280, 12)
+    $softwareStatusLabel.Size = New-Object System.Drawing.Size(($topPanel.Width - 410), 22)
     $softwareStatusLabel.Anchor = 'Top,Left,Right'
     $softwareStatusLabel.AutoEllipsis = $true
     $softwareStatusLabel.ForeColor = $palette.TextSecondary
@@ -111,12 +119,13 @@ function Show-SoftwareWindow {
     $progressBar = New-Object System.Windows.Forms.ProgressBar
     $progressBar.Style = [System.Windows.Forms.ProgressBarStyle]::Marquee
     $progressBar.MarqueeAnimationSpeed = 30
-    $progressBar.Location = New-Object System.Drawing.Point(170, 38)
-    $progressBar.Size = New-Object System.Drawing.Size(($topPanel.Width - 300), 10)
+    $progressBar.Location = New-Object System.Drawing.Point(280, 38)
+    $progressBar.Size = New-Object System.Drawing.Size(($topPanel.Width - 410), 10)
     $progressBar.Anchor = 'Top,Left,Right'
     $progressBar.Visible = $false
 
     [void]$topPanel.Controls.Add($refreshButton)
+    [void]$topPanel.Controls.Add($hiddenButton)
     [void]$topPanel.Controls.Add($closeWindowButton)
     [void]$topPanel.Controls.Add($softwareStatusLabel)
     [void]$topPanel.Controls.Add($progressBar)
@@ -129,10 +138,13 @@ function Show-SoftwareWindow {
         StatusLabel = $softwareStatusLabel
         ProgressBar = $progressBar
         RefreshButton = $refreshButton
+        HiddenButton = $hiddenButton
+        HiddenMenu = New-Object System.Windows.Forms.ContextMenuStrip
         Palette = $palette
     }
 
     $refreshButton.Add_Click({ Start-SoftwareListJob })
+    $hiddenButton.Add_Click({ Show-HiddenUpdatesMenu -Button $script:SoftwareState.Window.HiddenButton -Menu $script:SoftwareState.Window.HiddenMenu })
     $closeWindowButton.Add_Click({ $script:SoftwareState.Window.Form.Close() })
     $gridUpdates.Add_CellContentClick({
         param($sender, $e)
@@ -195,6 +207,9 @@ function Set-SoftwareBusy {
     $window.StatusLabel.Text = $Status
     $window.ProgressBar.Visible = $Busy
     $window.RefreshButton.Enabled = -not $Busy
+    $hiddenCount = @(Get-HiddenUpdates).Count
+    $window.HiddenButton.Text = 'Skryté ({0})' -f $hiddenCount
+    $window.HiddenButton.Enabled = -not $Busy -and $hiddenCount -gt 0
     foreach ($row in $window.Grid.Rows) {
         if ($row.Cells['UpgradeAction'] -is [System.Windows.Forms.DataGridViewButtonCell]) {
             $row.Cells['UpgradeAction'].Value = if ($Busy) { 'Čekej…' } else { 'Upgradovat' }
@@ -238,6 +253,9 @@ function Add-SoftwareRow {
         }
         $row.Cells['UpgradeAction'] = New-Object System.Windows.Forms.DataGridViewButtonCell
         $row.Cells['UpgradeAction'].Value = 'Upgradovat'
+        $row.Cells['HideAction'] = New-Object System.Windows.Forms.DataGridViewButtonCell
+        $row.Cells['HideAction'].Value = 'Skrýt'
+        $row.Cells['HideAction'].ToolTipText = 'Nenabízet aktualizace této aplikace'
     }
 
     $result = $script:SoftwareState.Results[$Item.Id]
@@ -278,7 +296,7 @@ function Update-SoftwareGrid {
             Add-SoftwareRow -Item $result.Item -CanUpgrade $false
         }
     }
-    foreach ($item in $script:SoftwareState.Items) {
+    foreach ($item in $script:SoftwareState.Items | Where-Object { -not (Test-UpdateHidden -Id $_.Id) }) {
         Add-SoftwareRow -Item $item -CanUpgrade $true
     }
     $grid.ClearSelection()
@@ -319,7 +337,7 @@ function Set-SoftwareRowResult {
 
 <#
 .SYNOPSIS
-Obslouží kliknutí na tlačítko v řádku (Log nebo Upgradovat).
+Obslouží kliknutí na tlačítko v řádku (Log, Upgradovat nebo Skrýt).
 
 .PARAMETER Row
 Řádek tabulky.
@@ -355,7 +373,13 @@ function Invoke-SoftwareRowAction {
         return
     }
 
-    if ($null -eq $script:SoftwareState.Job) {
+    if ($null -ne $script:SoftwareState.Job) {
+        return
+    }
+    if ($ColumnName -eq 'HideAction') {
+        Set-UpdateHidden -Id $item.Id -Name $item.Name -Hidden $true
+    }
+    else {
         Start-SoftwareCheckJob -Item $item
     }
 }

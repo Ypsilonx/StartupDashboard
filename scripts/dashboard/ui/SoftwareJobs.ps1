@@ -283,7 +283,11 @@ function Complete-SoftwareList {
     }
 
     $script:SoftwareState.Items = @($Output.Items)
-    $status = if ($Output.Items.Count -gt 0) { 'Stav: nalezeno {0} aktualizací' -f $Output.Items.Count } else { 'Stav: {0}' -f $Output.Status }
+    $hiddenCount = @($Output.Items | Where-Object { Test-UpdateHidden -Id $_.Id }).Count
+    $status = if ($Output.Items.Count -gt 0) { 'Stav: nalezeno {0} aktualizací' -f ($Output.Items.Count - $hiddenCount) } else { 'Stav: {0}' -f $Output.Status }
+    if ($hiddenCount -gt 0) {
+        $status += ' (další skryté: {0})' -f $hiddenCount
+    }
     if ($Output.CheckError -ne '') {
         $status += ' (kontroly selhaly: {0})' -f $Output.CheckError
     }
