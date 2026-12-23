@@ -9,6 +9,5 @@ scripts/dashboard/DashboardConfig.local.json
 .idea/
 Thumbs.db
 
-# Výstupy wingetu z aktualizací aplikací
-scripts/dashboard/logs/
+# Rozepsaná konfigurace při přerušeném uložení
 scripts/dashboard/*.tmp

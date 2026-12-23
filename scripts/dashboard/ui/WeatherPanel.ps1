@@ -133,7 +133,7 @@ $weatherDetails.ForeColor = $script:Palette.TextSecondary
 
 # AutoGenerateColumns nefungovalo, protože DataGridView neumí odvodit sloupce z pole
 # PSCustomObject (nemá reflexí viditelné CLR vlastnosti) - proto sloupce ručně a řádky
-# plníme přes Rows.Add, stejně jako $gridUpdates v Show-SoftwareWindow.
+# plníme přes Rows.Add.
 $forecastGrid = New-Object System.Windows.Forms.DataGridView
 $forecastGrid.Dock = 'Fill'
 $forecastGrid.ReadOnly = $true

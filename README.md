@@ -8,7 +8,7 @@ Jednoduchý startup dashboard pro Windows, který po spuštění zobrazí:
 - počasí a 7denní předpověď pro vybranou lokalitu,
 - agregované zprávy z RSS s krátkou anotací,
 - rychlý přístup k vybraným aplikacím,
-- rychlý přístup k systémovým informacím a aktualizacím software.
+- rychlý přístup k systémovým informacím a aktualizacím aplikací přes winget.
 
 Projekt je psaný v PowerShell + WinForms, bez externích knihoven.
 
@@ -27,12 +27,7 @@ Projekt je psaný v PowerShell + WinForms, bez externích knihoven.
 - Panel Fotky a videa — náhledy 60 nejnovějších souborů z vybraných složek a jejich podsložek, kliknutí soubor otevře ve Windows. Soubory jen čte, ty z OneDrive kvůli náhledu nestahuje.
 - Panel Aplikace — dlaždice jedním klikem spustí aplikaci, tlačítko "+ Přidat" přidá novou (ikona se vytáhne přímo z `.exe`/`.lnk`), pravým klikem jde aplikaci odebrat.
 - Tlačítko "Systém" otevře systémové nastavení Windows (`ms-settings:about`) s HW/SW přehledem počítače.
-- Okno "Software" se seznamem aplikací s dostupnou novou verzí a upgradem přes winget:
-  - předem upozorní, že aplikace běží, je nainstalovaná dvakrát nebo ji nejde ověřit, a nabídne její zavření,
-  - aktualizuje na pozadí, takže jde dál pracovat; ukazuje fázi, čas a na konci oznámení Windows,
-  - aplikaci, kterou přes winget aktualizovat nejde nebo se aktualizuje sama, jde tlačítkem "Skrýt" vyřadit ze seznamu a přes "Skryté" zase vrátit,
-  - neúspěch vysvětlí česky i s dalším krokem a uloží log,
-  - po každé aktualizaci, i neúspěšné, smaže stažený instalátor.
+- Tlačítko "Aktualizace" otevře terminál, vypíše aplikace s novou verzí a předepíše `winget upgrade --all`. Spustí se až Enterem, předtím ho jde upravit (např. na `winget upgrade --id OBSProject.OBSStudio`).
 
 ## Struktura projektu
 
@@ -50,23 +45,17 @@ scripts/
       News.psm1                      # RSS/Atom zprávy
       SteamLibrary.psm1              # nainstalované hry a obaly ze Steamu
       MediaLibrary.psm1              # nejnovější fotky a videa, náhledy z Windows
-      Winget.psm1                    # seznam aktualizací, upgrade, překlad chyb
-      WingetChecks.psm1              # kontroly před upgradem, zavírání aplikací
     ui/                              # WinForms okna a panely
       Theme.ps1, Header.ps1, WeatherPanel.ps1, SideBar.ps1
       DashboardRefresh.ps1, BackgroundJob.ps1, ImageTiles.ps1
-      SettingsWindow.ps1, WindowPosition.ps1
-      SoftwareWindow.ps1, SoftwareJobs.ps1, SoftwareUpgradeFlow.ps1
-      SoftwareHidden.ps1
+      SettingsWindow.ps1, WindowPosition.ps1, UpdatesTerminal.ps1
       panels/                        # panely přepínané postranním pruhem
         NewsPanel.ps1, NewsActions.ps1, AppsPanel.ps1, GamesPanel.ps1
         MediaPanel.ps1
     DashboardConfig.json             # konfigurace lokality, RSS feedů a rychlého spuštění
     DashboardConfig.local.json       # volitelná soukromá konfigurace (není v gitu, má přednost)
     NewsCache.json                   # automaticky generovaná lokální cache zpráv
-    logs/                            # výstupy wingetu z upgradů (posledních 20, není v gitu)
 tests/
-  Winget.Tests.ps1                   # testy parsování a překladu chyb wingetu
   News.Tests.ps1                     # testy čtení RSS a Atom
   SteamLibrary.Tests.ps1             # test čtení knihovny Steamu
 ```
@@ -76,7 +65,7 @@ tests/
 - Windows 10/11
 - PowerShell 7+ (spouští se přes `pwsh.exe`, https://aka.ms/powershell)
 - Internetové připojení pro počasí a RSS
-- Winget (pro sekci aktualizací software)
+- Winget (pro tlačítko Aktualizace)
 
 ## Instalace
 
@@ -165,10 +154,7 @@ Pro vlastní nastavení vytvoř vedle něj soubor `scripts/dashboard/DashboardCo
 - Při startu se nejdřív zobrazí obsah `NewsCache.json` (pokud existuje) a následně proběhne online aktualizace na pozadí, okno jde mezitím používat.
 - Filtrování zpráv pracuje pouze nad lokálně načtenými daty (bez síťového volání).
 - Síťové načítání RSS probíhá jen při startu dashboardu a po kliknutí na "Obnovit zprávy" nebo "Obnovit dashboard".
-- Pokud winget není dostupný, sekce aktualizací software zobrazí informativní stav.
-- V okně "Software" se zobrazují jen aplikace s dostupnou novou verzí, každý řádek má vlastní tlačítko "Upgradovat". Najednou běží nejvýš jeden upgrade. Winget na pozadí nehlásí procenta, proto se ukazuje fáze (stahuji, ověřuji, instaluji) a uplynulý čas.
-- Aplikace se zavírá jen po potvrzení a slušně (jako křížkem), násilné ukončení vyžaduje další potvrzení. U nástrojů na příkazové řádce, služeb a terminálů se zavření nenabízí.
-- Velikost okna "Software" a šířky sloupců jsou na začátku `scripts/dashboard/ui/SoftwareWindow.ps1`.
+- Příkaz předepsaný tlačítkem "Aktualizace" je na začátku `scripts/dashboard/ui/UpdatesTerminal.ps1`.
 - Motiv (světlý/tmavý) se čte z registru Windows (`AppsUseLightTheme`) při každém startu — žádný vlastní časovač na přepínání.
 - Spouštění po startu Windows zajišťuje zástupce `Startup dashboard.lnk` ve složce Po spuštění. Po přesunutí projektu volbu v Nastavení znovu zapni, zástupce vede na původní cestu.
 
@@ -187,10 +173,6 @@ Pro vlastní nastavení vytvoř vedle něj soubor `scripts/dashboard/DashboardCo
 - Nejsou data počasí/zpráv:
   - zkontroluj internetové připojení.
   - ověř funkčnost URL v `DashboardConfig.json`.
-
-- Upgrade aplikace selhal:
-  - příčina a další krok jsou ve sloupci "Výsledek", celý výstup otevře tlačítko "Log".
-  - pokud upgrade dlouho stojí ve fázi "Instaluji", hledej na hlavním panelu blikající žádost o oprávnění správce (UAC).
 
 ## Licence
 

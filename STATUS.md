@@ -6,7 +6,7 @@ Aktualizováno: 2026-12-23
 
 ## Cíl
 
-Osobní startup dashboard. Další milník: dokončit postranní panel a vyzkoušet v běžném provozu.
+Osobní startup dashboard. Další milník: vyzkoušet v běžném provozu.
 
 ## Hotovo
 
@@ -15,7 +15,7 @@ Osobní startup dashboard. Další milník: dokončit postranní panel a vyzkou�
 - Postranní pruh ikon s panely Zprávy, Aplikace, Hry a Fotky a videa (přidání přes dialog, odebrání pravým klikem, ukládání do aktivní konfigurace).
 - Bezrámečkové okno, světlý/tmavý motiv podle Windows + ruční přepínač.
 - Rozdělení skriptu na `modules/` a `ui/`.
-- Okno Software: kontroly před upgradem, zavření běžící aplikace, běh na pozadí, česky vysvětlené chyby, log, skrytí aplikací; tlačítko Systém → `ms-settings:about`.
+- Tlačítko Aktualizace → terminál s předepsaným `winget upgrade --all`; tlačítko Systém → `ms-settings:about`.
 - Nastavení: spouštění po startu Windows, motiv, monitor, zámek polohy okna.
 - Počasí a zprávy se stahují na pozadí a souběžně, okno při startu nezamrzá.
 - Soukromá konfigurace přes `DashboardConfig.local.json`.
@@ -23,12 +23,11 @@ Osobní startup dashboard. Další milník: dokončit postranní panel a vyzkou�
 
 ## Rozpracováno
 
-- Postranní panel ve větvi `postranni-panel`: hotové všechny tři kroky, revize proběhla a nálezy jsou opravené, zbývá sloučení do `master`. Spuštění po skutečném přihlášení do Windows se vyzkouší, až bude aplikace hotová.
+Nic. Spuštění po skutečném přihlášení do Windows se vyzkouší, až bude aplikace hotová.
 
 ## Další krok
 
-1. Sloučit větev `postranni-panel`.
-2. Vyzkoušet spouštění po startu Windows.
+1. Vyzkoušet spouštění po startu Windows.
 
 ## Otevřené otázky / slepé uličky
 
@@ -37,4 +36,4 @@ Osobní startup dashboard. Další milník: dokončit postranní panel a vyzkou�
 - ❌ Průhledné okno (`Form.Opacity`) – zprůhlední i text. Obezlička se dvěma okny ztrácí kliknutí vedle textu. Průhlednost zrušena.
 - ❌ Převod na exe – PS2EXE stojí na PowerShellu 5.1, skutečné exe by znamenalo přepis do C#. Není potřeba.
 - Drobnosti z revize, zatím neopravené: průhledné PNG má v náhledu černé pozadí; po zavření okna čeká skrytý proces na běžící úlohu; start bez připojení se sám nezopakuje.
-- Zaseknutý instalátor drží okno Software obsazené do restartu dashboardu (dotazy na winget mají limit 2 min, instalace záměrně ne). Možné řešení: tlačítko „Přestat sledovat“.
+- ❌ Vlastní okno pro winget (kontroly, zavírání aplikací, překlad chyb, skrývání) – odstraněno. Chyby vznikají ve wingetu a v instalátorech, dashboard je uměl jen vysvětlit. Poslední verze je v commitu `e088ec8`.

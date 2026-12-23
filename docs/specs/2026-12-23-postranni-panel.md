@@ -21,7 +21,7 @@ Pravá polovina dashboardu přestane patřit jen zprávám. Svislý pruh ikon u 
 │  posouvání)           │ ┌────┐ ┌────┐ ┌────┐ ┌────┐│    │
 │                       │ │obal│ │obal│ │obal│ │obal││    │
 ├───────────────────────┴────────────────────────────┴────┤
-│ Systém  Software  Obnovit dashboard              Zavřít │
+│ Systém  Aktualizace  Obnovit dashboard           Zavřít │
 └─────────────────────────────────────────────────────────┘
 ```
 

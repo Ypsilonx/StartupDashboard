@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 Spustí hlavní dashboard s počasím, zprávami a přístupem k systému a softwaru.
 #>
 
-foreach ($moduleName in @('Config', 'Autostart', 'Weather', 'News', 'Winget')) {
+foreach ($moduleName in @('Config', 'Autostart', 'Weather', 'News')) {
     Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "modules\$moduleName.psm1") -Force
 }
 Add-Type -AssemblyName System.Windows.Forms
@@ -19,10 +19,7 @@ Add-Type -AssemblyName System.Drawing
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\BackgroundJob.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\ImageTiles.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SettingsWindow.ps1')
-. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareJobs.ps1')
-. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareUpgradeFlow.ps1')
-. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareWindow.ps1')
-. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareHidden.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\UpdatesTerminal.ps1')
 
 $localConfigPath = Join-Path -Path $PSScriptRoot -ChildPath 'DashboardConfig.local.json'
 try {
@@ -110,12 +107,12 @@ $openSystemButton.Size = New-Object System.Drawing.Size(120, 32)
 $openSystemButton.BackColor = $script:Palette.ButtonBack
 $openSystemButton.ForeColor = $script:Palette.ButtonText
 
-$openSoftwareButton = New-Object System.Windows.Forms.Button
-$openSoftwareButton.Text = 'Software'
-$openSoftwareButton.Location = New-Object System.Drawing.Point(132, 38)
-$openSoftwareButton.Size = New-Object System.Drawing.Size(120, 32)
-$openSoftwareButton.BackColor = $script:Palette.ButtonBack
-$openSoftwareButton.ForeColor = $script:Palette.ButtonText
+$openUpdatesButton = New-Object System.Windows.Forms.Button
+$openUpdatesButton.Text = 'Aktualizace'
+$openUpdatesButton.Location = New-Object System.Drawing.Point(132, 38)
+$openUpdatesButton.Size = New-Object System.Drawing.Size(120, 32)
+$openUpdatesButton.BackColor = $script:Palette.ButtonBack
+$openUpdatesButton.ForeColor = $script:Palette.ButtonText
 
 $refreshAllButton = New-Object System.Windows.Forms.Button
 $refreshAllButton.Text = 'Obnovit dashboard'
@@ -134,7 +131,7 @@ $closeButton.BackColor = $script:Palette.ButtonBack
 $closeButton.ForeColor = $script:Palette.ButtonText
 
 [void]$bottomPanel.Controls.Add($openSystemButton)
-[void]$bottomPanel.Controls.Add($openSoftwareButton)
+[void]$bottomPanel.Controls.Add($openUpdatesButton)
 [void]$bottomPanel.Controls.Add($refreshAllButton)
 [void]$bottomPanel.Controls.Add($closeButton)
 
@@ -148,32 +145,12 @@ $closeButton.ForeColor = $script:Palette.ButtonText
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\DashboardRefresh.ps1')
 
 $openSystemButton.Add_Click({ Start-Process 'ms-settings:about' })
-$openSoftwareButton.Add_Click({ Show-SoftwareWindow })
+$openUpdatesButton.Add_Click({ Open-UpdatesTerminal })
 $closeButton.Add_Click({ $form.Close() })
 
-$form.Add_FormClosing({
-    param($sender, $e)
-    if ($e.CloseReason -eq [System.Windows.Forms.CloseReason]::UserClosing -and (Test-SoftwareUpgradeRunning)) {
-        $question = if ($script:SoftwareState.JobKind -eq 'Close') {
-            "Právě se zavírá {0}, aby se mohla aktualizovat.`n`nKdyž zavřeš dashboard, aktualizace se už nespustí. Zavřít?"
-        }
-        else {
-            "Právě se aktualizuje {0}.`n`nInstalace doběhne i po zavření dashboardu, ale výsledek neuvidíš. Zavřít?"
-        }
-        $answer = [System.Windows.Forms.MessageBox]::Show(
-            $sender,
-            ($question -f $script:SoftwareState.Upgrade.Name),
-            'Dashboard',
-            [System.Windows.Forms.MessageBoxButtons]::YesNo,
-            [System.Windows.Forms.MessageBoxIcon]::Warning
-        )
-        $e.Cancel = $answer -ne [System.Windows.Forms.DialogResult]::Yes
-    }
-})
 $form.Add_FormClosed({
     $script:DashboardRefreshTimer.Stop()
     Stop-BackgroundJobs
-    Remove-SoftwareNotification
 })
 
 & $applyDashboardTheme

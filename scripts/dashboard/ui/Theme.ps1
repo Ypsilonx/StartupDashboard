@@ -167,8 +167,8 @@ $applyDashboardTheme = {
 
     $openSystemButton.BackColor = $script:Palette.ButtonBack
     $openSystemButton.ForeColor = $script:Palette.ButtonText
-    $openSoftwareButton.BackColor = $script:Palette.ButtonBack
-    $openSoftwareButton.ForeColor = $script:Palette.ButtonText
+    $openUpdatesButton.BackColor = $script:Palette.ButtonBack
+    $openUpdatesButton.ForeColor = $script:Palette.ButtonText
     $refreshAllButton.BackColor = $script:Palette.ButtonBack
     $refreshAllButton.ForeColor = $script:Palette.ButtonText
     $closeButton.BackColor = $script:Palette.ButtonBack
