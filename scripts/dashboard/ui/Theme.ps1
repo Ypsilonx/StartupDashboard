@@ -144,6 +144,7 @@ $applyDashboardTheme = {
     $forecastGrid.Invalidate()
 
     Update-SideBarColors
+    Update-GamesColors
     $appsGroup.ForeColor = $script:Palette.TextPrimary
     $appsHintLabel.ForeColor = $script:Palette.TextSecondary
     $addQuickAppButton.BackColor = $script:Palette.ButtonBack

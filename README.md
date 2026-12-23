@@ -22,7 +22,8 @@ Projekt je psaný v PowerShell + WinForms, bez externích knihoven.
 - Panel počasí s vizuální ikonou podle aktuálního počasí a 7denní předpovědí (scrollovatelná tabulka).
 - Panel zpráv z více RSS zdrojů (ČT24, Seznam Zprávy, České noviny/ČTK, Lupa, Root) s krátkou anotací článku v náhledovém panelu (klik vybere a zobrazí anotaci, dvojklik otevře článek v prohlížeči).
 - Filtrování zpráv podle zdroje (checkboxy + ALL jako výchozí).
-- Postranní pruh ikon vpravo — přepíná panely Zprávy a Aplikace, velikost okna se nemění.
+- Postranní pruh ikon vpravo — přepíná panely Zprávy, Aplikace a Hry, velikost okna se nemění.
+- Panel Hry — nainstalované hry ze Steamu s obaly, naposledy hrané nahoře, kliknutí hru spustí. Čte jen soubory Steamu v počítači, bez přihlášení.
 - Panel Aplikace — dlaždice jedním klikem spustí aplikaci, tlačítko "+ Přidat" přidá novou (ikona se vytáhne přímo z `.exe`/`.lnk`), pravým klikem jde aplikaci odebrat.
 - Tlačítko "Systém" otevře systémové nastavení Windows (`ms-settings:about`) s HW/SW přehledem počítače.
 - Okno "Software" se seznamem aplikací s dostupnou novou verzí a upgradem přes winget:
@@ -44,21 +45,23 @@ scripts/
       Autostart.psm1                 # spouštění po startu Windows
       Weather.psm1                   # počasí (Open-Meteo, ČHMÚ)
       News.psm1                      # RSS/Atom zprávy
+      SteamLibrary.psm1              # nainstalované hry a obaly ze Steamu
       Winget.psm1                    # seznam aktualizací, upgrade, překlad chyb
       WingetChecks.psm1              # kontroly před upgradem, zavírání aplikací
     ui/                              # WinForms okna a panely
       Theme.ps1, Header.ps1, WeatherPanel.ps1, SideBar.ps1
-      DashboardRefresh.ps1
+      DashboardRefresh.ps1, BackgroundJob.ps1
       SettingsWindow.ps1, WindowPosition.ps1
       SoftwareWindow.ps1, SoftwareJobs.ps1, SoftwareUpgradeFlow.ps1
       panels/                        # panely přepínané postranním pruhem
-        NewsPanel.ps1, NewsActions.ps1, AppsPanel.ps1
+        NewsPanel.ps1, NewsActions.ps1, AppsPanel.ps1, GamesPanel.ps1
     DashboardConfig.json             # konfigurace lokality, RSS feedů a rychlého spuštění
     DashboardConfig.local.json       # volitelná soukromá konfigurace (není v gitu, má přednost)
     NewsCache.json                   # automaticky generovaná lokální cache zpráv
     logs/                            # výstupy wingetu z upgradů (posledních 20, není v gitu)
 tests/
   Winget.Tests.ps1                   # testy parsování a překladu chyb wingetu
+  SteamLibrary.Tests.ps1             # test čtení knihovny Steamu
 ```
 
 ## Požadavky

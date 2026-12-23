@@ -16,6 +16,7 @@ Add-Type -AssemblyName System.Drawing
 # $statusLabel, $script:Palette...). Na pořadí záleží: panely používají prvky vytvořené dřív.
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\Theme.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\WindowPosition.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\BackgroundJob.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SettingsWindow.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareJobs.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareUpgradeFlow.ps1')
@@ -59,6 +60,7 @@ $mainPanel.BackColor = $script:Palette.FormBack
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\WeatherPanel.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\panels\NewsPanel.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\panels\AppsPanel.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\panels\GamesPanel.ps1')
 
 $bodyLayout = New-Object System.Windows.Forms.TableLayoutPanel
 $bodyLayout.Dock = 'Fill'
@@ -77,6 +79,7 @@ $bodyLayout.Padding = New-Object System.Windows.Forms.Padding(0, 10, 0, 10)
 # Pořadí volání určuje pořadí ikon. První panel se otevře po startu.
 Add-SidePanel -Id 'News' -Title 'Zprávy' -Icon ([string][char]0xE12A) -Control $newsGroup
 Add-SidePanel -Id 'Apps' -Title 'Aplikace' -Icon ([string][char]0xF0E2) -Control $appsGroup
+Add-SidePanel -Id 'Games' -Title 'Hry' -Icon ([string][char]0xE7FC) -Control $gamesGroup -Load { Start-GamesLoad }
 Show-SidePanel -Id 'News'
 
 $bottomPanel = New-Object System.Windows.Forms.Panel
@@ -153,6 +156,7 @@ $form.Add_FormClosing({
 })
 $form.Add_FormClosed({
     $script:DashboardRefreshTimer.Stop()
+    $script:BackgroundJobTimer.Stop()
     Remove-SoftwareNotification
 })
 

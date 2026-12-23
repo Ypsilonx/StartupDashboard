@@ -1,6 +1,6 @@
 # Obnovení počasí a zpráv na pozadí. Okno zůstává použitelné, i když některý server odpovídá pomalu.
 # Načítá se přes dot-sourcing ze StartupDashboard.ps1 a sdílí s ním proměnné.
-# Vyžaduje prvky z WeatherPanel.ps1 a NewsPanel.ps1, bloky z NewsActions.ps1, $statusLabel,
+# Vyžaduje SideBar.ps1, prvky z WeatherPanel.ps1 a NewsPanel.ps1, bloky z NewsActions.ps1, $statusLabel,
 # $refreshAllButton, $config a $location.
 
 $script:DashboardRefresh = @{
@@ -154,5 +154,8 @@ function Show-WeatherSnapshot {
     }
 }
 
-$refreshAllButton.Add_Click({ Start-DashboardRefresh })
+$refreshAllButton.Add_Click({
+    Start-DashboardRefresh
+    Update-OpenedSidePanels
+})
 $refreshNewsButton.Add_Click({ Start-DashboardRefresh -NewsOnly })

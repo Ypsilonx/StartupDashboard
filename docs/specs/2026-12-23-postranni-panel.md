@@ -1,6 +1,6 @@
 # Postranní panel
 
-Stav: schváleno 2026-12-23, hotový krok 1
+Stav: schváleno 2026-12-23, hotové kroky 1 a 2
 
 ## Cíl
 
@@ -49,9 +49,10 @@ Rychlé spuštění z levé části zmizí a uvolněné místo dostane předpov�
 
 ## Struktura
 
-- `ui/SideBar.ps1` – pruh ikon, `Add-SidePanel -Id -Title -Icon -Control` (v kroku 2 přibude `-OnFirstOpen`), `Show-SidePanel -Id`
+- `ui/SideBar.ps1` – pruh ikon, `Add-SidePanel -Id -Title -Icon -Control [-Load]`, `Show-SidePanel -Id`
 - `ui/panels/` – `NewsPanel.ps1`, `NewsActions.ps1` (přesun), `AppsPanel.ps1` (z `QuickApps.ps1`), `GamesPanel.ps1`, `MediaPanel.ps1`
-- `modules/SteamLibrary.psm1` – `Get-SteamGames` → Id, Name, LastPlayed, CoverPath
+- `ui/BackgroundJob.ps1` – `Start-BackgroundJob -ScriptBlock -ArgumentList -OnComplete`, načítání obsahu panelů
+- `modules/SteamLibrary.psm1` – `Get-SteamCoverImage -Path -Size`, `Get-SteamGames` → Id, Name, LastPlayed, CoverPath
 - `modules/MediaLibrary.psm1` – `Get-MediaFiles -Folders -Limit`, `Get-MediaThumbnail -Path -Size`
 
 ## Body napojení

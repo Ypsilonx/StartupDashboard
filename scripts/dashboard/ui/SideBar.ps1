@@ -6,7 +6,7 @@
 $script:SideBarWidth = 52
 $script:SideBarButtonHeight = 48
 
-$script:SidePanels = [ordered]@{}   # Id -> @{ Button; Control }
+$script:SidePanels = [ordered]@{}   # Id -> @{ Button; Control; Load; IsOpened }
 $script:ActiveSidePanel = ''
 
 $sidePanelHost = New-Object System.Windows.Forms.Panel
@@ -41,6 +41,10 @@ Znak z písma Segoe MDL2 Assets (součást Windows).
 .PARAMETER Control
 Obsah panelu.
 
+.PARAMETER Load
+Volitelné načtení obsahu. Zavolá se až při prvním otevření, aby nezdržovalo start, a pak při
+obnovení dashboardu. Pomalou práci musí spustit na pozadí.
+
 .OUTPUTS
 System.Void
 #>
@@ -56,7 +60,10 @@ function Add-SidePanel {
         [string]$Icon,
 
         [Parameter(Mandatory = $true)]
-        [System.Windows.Forms.Control]$Control
+        [System.Windows.Forms.Control]$Control,
+
+        [Parameter()]
+        [scriptblock]$Load = {}
     )
 
     $button = New-Object System.Windows.Forms.Button
@@ -87,7 +94,7 @@ function Add-SidePanel {
     $Control.Visible = $false
     [void]$sidePanelHost.Controls.Add($Control)
     [void]$sideBar.Controls.Add($button)
-    $script:SidePanels[$Id] = @{ Button = $button; Control = $Control }
+    $script:SidePanels[$Id] = @{ Button = $button; Control = $Control; Load = $Load; IsOpened = $false }
 }
 
 <#
@@ -117,6 +124,27 @@ function Show-SidePanel {
     }
     $sidePanelHost.ResumeLayout()
     Update-SideBarColors
+
+    $panel = $script:SidePanels[$Id]
+    if (-not $panel.IsOpened) {
+        $panel.IsOpened = $true
+        & $panel.Load
+    }
+}
+
+<#
+.SYNOPSIS
+Znovu načte obsah panelů, které už byly otevřené.
+
+.OUTPUTS
+System.Void
+#>
+function Update-OpenedSidePanels {
+    foreach ($panel in @($script:SidePanels.Values)) {
+        if ($panel.IsOpened) {
+            & $panel.Load
+        }
+    }
 }
 
 <#

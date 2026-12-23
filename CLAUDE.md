@@ -17,9 +17,12 @@ pwsh -NoProfile -Command '$bad = 0; Get-ChildItem scripts, tests -Recurse -Inclu
 
 # testy logiky wingetu (nic neinstalují)
 pwsh -NoProfile -File .\tests\Winget.Tests.ps1
+
+# test čtení knihovny Steamu (vlastní vymyšlená knihovna v dočasné složce)
+pwsh -NoProfile -File .\tests\SteamLibrary.Tests.ps1
 ```
 
-Lint není, testy pokrývají jen parsování a překlad chyb wingetu (bez Pesteru). Ověření = syntax-check + testy při zásahu do `Winget.psm1` + spuštění a vizuální kontrola UI.
+Lint není, testy pokrývají jen parsování a překlad chyb wingetu a čtení knihovny Steamu (bez Pesteru). Ověření = syntax-check + testy při zásahu do `Winget.psm1` nebo `SteamLibrary.psm1` + spuštění a vizuální kontrola UI.
 
 ## Architektura
 
@@ -27,11 +30,11 @@ Vstupní wrapper → hlavní skript → UI soubory (`ui/`) → datové moduly (`
 
 - `scripts/StartupInfo.ps1` — stabilní vstupní cesta, jen deleguje na `dashboard/StartupDashboard.ps1`.
 - `scripts/dashboard/StartupDashboard.ps1` — načte moduly a UI, vytvoří formulář a spodní lištu.
-- `scripts/dashboard/modules/*.psm1` — datová logika bez WinForms: `Config`, `Autostart` (zástupce ve složce Po spuštění), `Weather`, `News`, `Winget` (seznam, upgrade, překlad kódů), `WingetChecks` (kontroly před upgradem, zavírání procesů).
+- `scripts/dashboard/modules/*.psm1` — datová logika bez WinForms: `Config`, `Autostart` (zástupce ve složce Po spuštění), `Weather`, `News`, `Winget` (seznam, upgrade, překlad kódů), `WingetChecks` (kontroly před upgradem, zavírání procesů), `SteamLibrary` (hry a obaly).
 - `scripts/dashboard/ui/*.ps1` — WinForms UI. Na síť nesahá přímo (výjimka: `Start-Process` pro odkazy a nastavení).
   - `Theme`, `Header`, `WeatherPanel`, `SideBar` (pruh ikon, `Add-SidePanel`, `Show-SidePanel`), `DashboardRefresh` (stažení počasí a zpráv na pozadí), `SettingsWindow` (Nastavení), `WindowPosition` (monitor).
   - `SoftwareWindow` (okno a tabulka), `SoftwareJobs` (práce na pozadí, oznámení), `SoftwareUpgradeFlow` (kontrola → dotaz → zavření → upgrade).
-  - `panels/` — obsah pravé části, jeden panel = jeden soubor: `NewsPanel` (rozložení) + `NewsActions` (chování), `AppsPanel`. Nový panel se zaregistruje v `StartupDashboard.ps1` a barvy dostane v `$applyDashboardTheme`.
+  - `panels/` — obsah pravé části, jeden panel = jeden soubor: `NewsPanel` (rozložení) + `NewsActions` (chování), `AppsPanel`, `GamesPanel`. Nový panel se zaregistruje v `StartupDashboard.ps1` (`-Load` = načtení až při prvním otevření a při „Obnovit dashboard“) a barvy dostane v `$applyDashboardTheme`.
 - `scripts/dashboard/DashboardConfig.json` — veřejná výchozí konfigurace (`location`, `newsFeeds`, `quickApps`, volitelně `settings`), jen neutrální lokalita.
 - `scripts/dashboard/DashboardConfig.local.json` — soukromá konfigurace (gitignore). Pokud existuje, má přednost; UI si aktivní cestu drží v `$script:ActiveConfigPath` a `Save-DashboardConfig` (přidání/odebrání aplikace) zapisuje **tam**, nikdy do veřejného souboru, pokud local existuje.
 - `scripts/dashboard/NewsCache.json` — generovaná cache zpráv (gitignore); při startu se zobrazí, pak proběhne online refresh.
@@ -42,13 +45,14 @@ Vstupní wrapper → hlavní skript → UI soubory (`ui/`) → datové moduly (`
 - `$PSScriptRoot` uvnitř `ui/*.ps1` ukazuje do `ui/`; cesty k datům předává hlavní skript.
 - Proměnná nastavená uvnitř `& $scriptblock` je lokální. Co má vidět obsluha událostí, musí být `$script:`.
 - Okno Software je nemodální: funkce, která ho vytvoří, hned skončí, proto události čtou jen `$script:SoftwareState`, ne její lokální proměnné.
-- **Síť ani pomalé příkazy nikdy v hlavním vlákně**, okno by zamrzlo. Vzor: `Start-DashboardRefresh` (počasí, zprávy) a `Start-SoftwareJob` (winget), obojí `Start-ThreadJob` + `Timer`. Úloha nevidí moduly ani proměnné hlavního vlákna, moduly si importuje sama; ovládací prvky mění jen UI vlákno.
+- **Síť ani pomalé příkazy nikdy v hlavním vlákně**, okno by zamrzlo. Vzor: `Start-DashboardRefresh` (počasí, zprávy), `Start-BackgroundJob` (panely) a `Start-SoftwareJob` (winget), všechno `Start-ThreadJob` + `Timer`. Úloha nevidí moduly ani proměnné hlavního vlákna, moduly si importuje sama; ovládací prvky mění jen UI vlákno.
 
 ### Datové zdroje
 
 - **Počasí**: Open-Meteo (`api.open-meteo.com`) pro aktuální stav a 7denní předpověď + ČHMÚ (`data-provider.chmi.cz`) pro reálnou teplotu z nejbližší stanice (název stanice vs. `location.name` bez diakritiky přes `Normalize-TextForMatch`). Veřejná IP přes `api.ipify.org`.
 - **Zprávy**: RSS/Atom z konfigurace, parsované přes `[xml]` (RSS `<item>` i Atom `<entry>`).
 - **Software**: `winget upgrade --include-unknown` a `winget upgrade --id ... --exact --silent`. Výstup jde vždy do souboru a čte se jako UTF-8 (konzole mívá ibm852 a rozbila by diakritiku); tabulka se řeže podle pozic sloupců v anglické hlavičce. Při přesměrování winget nehlásí procenta. Modul `Microsoft.WinGet.Client` se nepoužívá, vynechával některé aplikace.
+- **Hry**: `libraryfolders.vdf` a `appmanifest_*.acf` ze složky Steamu, obaly z `appcache\librarycache\<appid>` (formát není oficiálně popsaný). Co není hra, skrývá `$script:HiddenSteamApps` v `SteamLibrary.psm1`. Spuštění přes `steam://rungameid/<appid>`.
 - **Běžící aplikace**: složka z registru (`InstallLocation`, `DisplayIcon`) nebo MSIX balíčku, výjimky v `$script:KnownApps` ve `WingetChecks.psm1`. Procesy bez čitelné cesty (služby, správce) se párují podle názvu EXE ve složce. Co nejde zjistit, se hlásí jako „Nelze ověřit“, nikdy „OK“.
 
 ### Designová rozhodnutí

@@ -50,7 +50,7 @@ $loadNewsFromCache = {
             })
         }
 
-        $script:AllNewsItems = @($loadedItems)
+        $script:AllNewsItems = $loadedItems.ToArray()
         return ($script:AllNewsItems.Count -gt 0)
     }
     catch {
