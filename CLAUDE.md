@@ -27,11 +27,11 @@ Vstupní wrapper → hlavní skript → UI soubory (`ui/`) → datové moduly (`
 
 - `scripts/StartupInfo.ps1` — stabilní vstupní cesta, jen deleguje na `dashboard/StartupDashboard.ps1`.
 - `scripts/dashboard/StartupDashboard.ps1` — načte moduly a UI, vytvoří formulář a spodní lištu, obnovuje počasí a zprávy.
-- `scripts/dashboard/modules/*.psm1` — datová logika bez WinForms: `Config`, `Weather`, `News`, `Winget` (seznam, upgrade, překlad kódů), `WingetChecks` (kontroly před upgradem, zavírání procesů).
+- `scripts/dashboard/modules/*.psm1` — datová logika bez WinForms: `Config`, `Autostart` (zástupce ve složce Po spuštění), `Weather`, `News`, `Winget` (seznam, upgrade, překlad kódů), `WingetChecks` (kontroly před upgradem, zavírání procesů).
 - `scripts/dashboard/ui/*.ps1` — WinForms UI. Na síť nesahá přímo (výjimka: `Start-Process` pro odkazy a nastavení).
-  - `Theme`, `Header`, `WeatherPanel`, `QuickApps`, `NewsPanel` (rozložení), `NewsActions` (chování).
+  - `Theme`, `Header`, `WeatherPanel`, `QuickApps`, `NewsPanel` (rozložení), `NewsActions` (chování), `SettingsWindow` (Nastavení).
   - `SoftwareWindow` (okno a tabulka), `SoftwareJobs` (práce na pozadí, oznámení), `SoftwareUpgradeFlow` (kontrola → dotaz → zavření → upgrade).
-- `scripts/dashboard/DashboardConfig.json` — veřejná výchozí konfigurace (`location`, `newsFeeds`, `quickApps`), jen neutrální lokalita.
+- `scripts/dashboard/DashboardConfig.json` — veřejná výchozí konfigurace (`location`, `newsFeeds`, `quickApps`, volitelně `settings`), jen neutrální lokalita.
 - `scripts/dashboard/DashboardConfig.local.json` — soukromá konfigurace (gitignore). Pokud existuje, má přednost; UI si aktivní cestu drží v `$script:ActiveConfigPath` a `Save-DashboardConfig` (přidání/odebrání aplikace) zapisuje **tam**, nikdy do veřejného souboru, pokud local existuje.
 - `scripts/dashboard/NewsCache.json` — generovaná cache zpráv (gitignore); při startu se zobrazí, pak proběhne online refresh.
 
@@ -53,9 +53,9 @@ Vstupní wrapper → hlavní skript → UI soubory (`ui/`) → datové moduly (`
 ### Designová rozhodnutí
 
 - Tlačítko **„Systém“** záměrně otevírá `ms-settings:about`, ne vlastní okno se souhrnem HW/SW.
-- Instalace jako Scheduled Task byla odstraněna a nevrací se. Automatické spouštění přijde v Nastavení přes zástupce ve složce Po spuštění.
+- Instalace jako Scheduled Task byla odstraněna a nevrací se. Automatické spouštění řeší Nastavení přes zástupce ve složce Po spuštění; spouští se přes `conhost --headless`, protože `pwsh -WindowStyle Hidden` blikne konzolí.
 - Násilné ukončení aplikace jen po druhém potvrzení; kontrolní součet instalátoru se nikdy neobchází.
-- Průhlednost okna: `$dashboardOpacity` v `StartupDashboard.ps1`. Velikost a sloupce okna Software: začátek `ui/SoftwareWindow.ps1`.
+- Motiv a krytí okna se ukládají v Nastavení (`settings` v aktivní konfiguraci, výchozí hodnoty v `Get-DashboardSettings`). Tlačítko ☀/☾ v hlavičce přepíná jen dočasně. Velikost a sloupce okna Software: začátek `ui/SoftwareWindow.ps1`.
 
 ## Jazyk
 

@@ -22,9 +22,11 @@ $headerPanel.Add_Paint({
     $e.Graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
     $sunBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 201, 66))
     $cloudBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(224, 235, 248))
-    $e.Graphics.FillEllipse($sunBrush, $rect.Width - 108, 14, 60, 60)
-    $e.Graphics.FillEllipse($cloudBrush, $rect.Width - 155, 44, 58, 30)
-    $e.Graphics.FillEllipse($cloudBrush, $rect.Width - 120, 38, 66, 34)
+    # Kresba je vlevo od řady ovládacích tlačítek.
+    $right = $rect.Width - 130
+    $e.Graphics.FillEllipse($sunBrush, $right - 108, 14, 60, 60)
+    $e.Graphics.FillEllipse($cloudBrush, $right - 155, 44, 58, 30)
+    $e.Graphics.FillEllipse($cloudBrush, $right - 120, 38, 66, 34)
     $sunBrush.Dispose()
     $cloudBrush.Dispose()
 })
@@ -61,6 +63,7 @@ $statusLabel.Size = New-Object System.Drawing.Size(760, 20)
 $headerControlsPanel = New-Object System.Windows.Forms.FlowLayoutPanel
 $headerControlsPanel.Dock = 'Right'
 $headerControlsPanel.FlowDirection = [System.Windows.Forms.FlowDirection]::RightToLeft
+$headerControlsPanel.WrapContents = $false
 $headerControlsPanel.AutoSize = $true
 $headerControlsPanel.AutoSizeMode = [System.Windows.Forms.AutoSizeMode]::GrowAndShrink
 $headerControlsPanel.BackColor = [System.Drawing.Color]::Transparent
@@ -99,19 +102,30 @@ $themeToggleButton.Margin = New-Object System.Windows.Forms.Padding(4, 0, 0, 0)
 $themeToggleButton.Cursor = [System.Windows.Forms.Cursors]::Hand
 $themeToggleButton.Text = if ($script:CurrentThemeMode -eq 'Dark') { '☾' } else { '☀' }
 
+$settingsButton = New-Object System.Windows.Forms.Button
+$settingsButton.Text = '⚙'
+$settingsButton.Font = New-Object System.Drawing.Font('Segoe UI', 11)
+$settingsButton.ForeColor = [System.Drawing.Color]::White
+$settingsButton.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
+$settingsButton.FlatAppearance.BorderSize = 0
+$settingsButton.BackColor = [System.Drawing.Color]::FromArgb(54, 118, 189)
+$settingsButton.Size = New-Object System.Drawing.Size(30, 26)
+$settingsButton.Margin = New-Object System.Windows.Forms.Padding(4, 0, 0, 0)
+$settingsButton.Cursor = [System.Windows.Forms.Cursors]::Hand
+
 $minimizeButton.Add_Click({ $form.WindowState = [System.Windows.Forms.FormWindowState]::Minimized })
 $headerCloseButton.Add_Click({ $form.Close() })
 $themeToggleButton.Add_Click({
-    $script:CurrentThemeMode = if ($script:CurrentThemeMode -eq 'Dark') { 'Light' } else { 'Dark' }
-    $script:Palette = Get-DashboardThemePalette -Mode $script:CurrentThemeMode
-    $themeToggleButton.Text = if ($script:CurrentThemeMode -eq 'Dark') { '☾' } else { '☀' }
-    & $applyDashboardTheme
+    # Jen do zavření dashboardu, trvalá volba je v Nastavení.
+    Set-DashboardTheme -Mode $(if ($script:CurrentThemeMode -eq 'Dark') { 'Light' } else { 'Dark' })
 })
+$settingsButton.Add_Click({ Show-SettingsWindow })
 
 # V RightToLeft flow se první přidaný ovládací prvek umístí úplně vpravo - proto Zavřít první.
 [void]$headerControlsPanel.Controls.Add($headerCloseButton)
 [void]$headerControlsPanel.Controls.Add($minimizeButton)
 [void]$headerControlsPanel.Controls.Add($themeToggleButton)
+[void]$headerControlsPanel.Controls.Add($settingsButton)
 
 [void]$headerPanel.Controls.Add($titleLabel)
 [void]$headerPanel.Controls.Add($subtitleLabel)

@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 Spustí hlavní dashboard s počasím, zprávami a přístupem k systému a softwaru.
 #>
 
-foreach ($moduleName in @('Config', 'Weather', 'News', 'Winget')) {
+foreach ($moduleName in @('Config', 'Autostart', 'Weather', 'News', 'Winget')) {
     Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "modules\$moduleName.psm1") -Force
 }
 Add-Type -AssemblyName System.Windows.Forms
@@ -15,6 +15,7 @@ Add-Type -AssemblyName System.Drawing
 # UI soubory se načítají přes dot-sourcing, protože obsluha událostí sdílí proměnné ($form,
 # $statusLabel, $script:Palette...). Na pořadí záleží: panely používají prvky vytvořené dřív.
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\Theme.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SettingsWindow.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareJobs.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareUpgradeFlow.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareWindow.ps1')
@@ -31,14 +32,11 @@ else {
 $location = $config.location
 $newsCachePath = Join-Path -Path $PSScriptRoot -ChildPath 'NewsCache.json'
 
-# Světlý/tmavý motiv se při startu odvodí z aktuálního nastavení Windows (Nastavení > Barvy) -
-# pokud tam máš nastavené automatické přepínání v určitou hodinu, dashboard to při každém
-# spuštění zohlední bez vlastního časovače. Ručně jde přepnout tlačítkem ☀/☾ v hlavičce.
-$script:CurrentThemeMode = Get-SystemThemePreference
+# Uložený vzhled z okna Nastavení. Motiv "Podle Windows" se vyhodnotí při startu, takže zohlední
+# i automatické přepínání motivu ve Windows bez vlastního časovače.
+$script:Settings = Get-DashboardSettings -Config $config
+$script:CurrentThemeMode = Resolve-ThemeMode -Theme $script:Settings.Theme
 $script:Palette = Get-DashboardThemePalette -Mode $script:CurrentThemeMode
-
-# Průhlednost okna (0.0 = neviditelné, 1.0 = plně neprůhledné) - uprav podle vlastního vkusu.
-$dashboardOpacity = 0.94
 
 $form = New-Object System.Windows.Forms.Form
 $form.Text = 'Můj startup dashboard'
@@ -49,7 +47,7 @@ $form.FormBorderStyle = 'None'
 $form.Size = New-Object System.Drawing.Size(1260, 780)
 $form.BackColor = $script:Palette.FormBack
 $form.AutoScaleMode = 'Dpi'
-$form.Opacity = $dashboardOpacity
+$form.Opacity = $script:Settings.Opacity
 
 $mainPanel = New-Object System.Windows.Forms.Panel
 $mainPanel.Dock = 'Fill'

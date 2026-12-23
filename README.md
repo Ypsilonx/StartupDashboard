@@ -17,7 +17,8 @@ Projekt je psaný v PowerShell + WinForms, bez externích knihoven.
 ## Co to umí
 
 - Bezrámečkové, mírně průhledné okno s vlastní hlavičkou — přesun tažením za hlavičku, tlačítka minimalizovat/zavřít.
-- Světlý/tmavý motiv — při startu se odvodí ze systémového nastavení Windows (pokud máš nastavené automatické přepínání motivu Windows v určitou hodinu, dashboard to zohlední při každém spuštění), ručně jde přepnout tlačítkem ☀/☾ v hlavičce.
+- Světlý/tmavý motiv — při startu se odvodí ze systémového nastavení Windows (pokud máš nastavené automatické přepínání motivu Windows v určitou hodinu, dashboard to zohlední při každém spuštění), dočasně jde přepnout tlačítkem ☀/☾ v hlavičce.
+- Nastavení (⚙ v hlavičce) — spouštění po startu Windows, motiv (podle Windows / světlý / tmavý) a krytí okna s okamžitým náhledem.
 - Panel počasí s vizuální ikonou podle aktuálního počasí a 7denní předpovědí (scrollovatelná tabulka).
 - Panel zpráv z více RSS zdrojů (ČT24, Seznam Zprávy, České noviny/ČTK, Lupa, Root) s krátkou anotací článku v náhledovém panelu (klik vybere a zobrazí anotaci, dvojklik otevře článek v prohlížeči).
 - Filtrování zpráv podle zdroje (checkboxy + ALL jako výchozí).
@@ -39,13 +40,14 @@ scripts/
     StartupDashboard.ps1             # hlavní skript: načte moduly a UI, sestaví okno
     modules/                         # datová logika bez UI
       Config.psm1                    # načtení a uložení konfigurace
+      Autostart.psm1                 # spouštění po startu Windows
       Weather.psm1                   # počasí (Open-Meteo, ČHMÚ)
       News.psm1                      # RSS/Atom zprávy
       Winget.psm1                    # seznam aktualizací, upgrade, překlad chyb
       WingetChecks.psm1              # kontroly před upgradem, zavírání aplikací
     ui/                              # WinForms okna a panely
       Theme.ps1, Header.ps1, WeatherPanel.ps1, QuickApps.ps1
-      NewsPanel.ps1, NewsActions.ps1
+      NewsPanel.ps1, NewsActions.ps1, SettingsWindow.ps1
       SoftwareWindow.ps1, SoftwareJobs.ps1, SoftwareUpgradeFlow.ps1
     DashboardConfig.json             # konfigurace lokality, RSS feedů a rychlého spuštění
     DashboardConfig.local.json       # volitelná soukromá konfigurace (není v gitu, má přednost)
@@ -121,6 +123,14 @@ Doporučení pro přidání nového feedu:
 
 Nemusíš to editovat ručně — pohodlnější je tlačítko "+ Přidat" v panelu "Rychlé spuštění" (vybereš `.exe`/`.lnk` přes dialog), které si nastavení samo uloží zpátky do konfiguračního souboru. Odebrání jde přes pravý klik na ikonu aplikace.
 
+### Vzhled
+
+```json
+"settings": { "theme": "System", "opacity": 0.94 }
+```
+
+Nemusíš to editovat ručně, ukládá to okno Nastavení. `theme` je `System`, `Light` nebo `Dark`, `opacity` 0.5–1 (1 = neprůhledné okno).
+
 ### Lokální konfigurace (soukromá lokalita)
 
 `DashboardConfig.json` je součástí repozitáře a obsahuje jen neutrální výchozí lokalitu (Praha) — nehodí se do něj ukládat vlastní bydliště, protože soubor je veřejný.
@@ -138,7 +148,7 @@ Pro vlastní nastavení vytvoř vedle něj soubor `scripts/dashboard/DashboardCo
 - Aplikace se zavírá jen po potvrzení a slušně (jako křížkem), násilné ukončení vyžaduje další potvrzení. U nástrojů na příkazové řádce, služeb a terminálů se zavření nenabízí.
 - Velikost okna "Software" a šířky sloupců jsou na začátku `scripts/dashboard/ui/SoftwareWindow.ps1`.
 - Motiv (světlý/tmavý) se čte z registru Windows (`AppsUseLightTheme`) při každém startu — žádný vlastní časovač na přepínání.
-- Míru průhlednosti okna lze upravit v `scripts/dashboard/StartupDashboard.ps1` (proměnná `$dashboardOpacity`, hodnota 0.0–1.0).
+- Spouštění po startu Windows zajišťuje zástupce `Startup dashboard.lnk` ve složce Po spuštění. Po přesunutí projektu volbu v Nastavení znovu zapni, zástupce vede na původní cestu.
 
 ## Typický provozní postup
 

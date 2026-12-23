@@ -71,6 +71,50 @@ function Get-DashboardThemePalette {
     }
 }
 
+<#
+.SYNOPSIS
+Převede volbu motivu z nastavení na konkrétní motiv.
+
+.PARAMETER Theme
+'System', 'Light' nebo 'Dark'.
+
+.OUTPUTS
+System.String - 'Light' nebo 'Dark'.
+#>
+function Resolve-ThemeMode {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Theme
+    )
+
+    if ($Theme -eq 'System') {
+        return Get-SystemThemePreference
+    }
+    return $Theme
+}
+
+<#
+.SYNOPSIS
+Přepne motiv hlavního okna.
+
+.PARAMETER Mode
+'Light' nebo 'Dark'.
+
+.OUTPUTS
+System.Void
+#>
+function Set-DashboardTheme {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Mode
+    )
+
+    $script:CurrentThemeMode = $Mode
+    $script:Palette = Get-DashboardThemePalette -Mode $Mode
+    $themeToggleButton.Text = if ($Mode -eq 'Dark') { '☾' } else { '☀' }
+    & $applyDashboardTheme
+}
+
 # Znovu aplikuje aktuální paletu ($script:Palette) na všechny hlavní ovládací prvky okna -
 # volá se jednou při startu a pak znovu při každém přepnutí motivu tlačítkem ☀/☾ v hlavičce.
 # Hlavička (modrý gradient nahoře) se záměrně nemění, je to pevný brand prvek v obou motivech.

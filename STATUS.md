@@ -6,7 +6,7 @@ Aktualizováno: 2026-12-23
 
 ## Cíl
 
-Osobní startup dashboard. Další milník: Nastavení.
+Osobní startup dashboard. Další milník: postranní panel.
 
 ## Hotovo
 
@@ -16,20 +16,20 @@ Osobní startup dashboard. Další milník: Nastavení.
 - Bezrámečkové okno, světlý/tmavý motiv podle Windows + ruční přepínač.
 - Rozdělení skriptu na `modules/` a `ui/`.
 - Okno Software: kontroly před upgradem, zavření běžící aplikace, běh na pozadí, česky vysvětlené chyby, log; tlačítko Systém → `ms-settings:about`.
+- Nastavení: spouštění po startu Windows, motiv, krytí okna.
 - Soukromá konfigurace přes `DashboardConfig.local.json`.
 - Audit dokumentace (2026-10-17): CLAUDE.md aktualizovaný podle kódu, opravený syntax-check, README s URL repa, tento STATUS.md.
 
 ## Rozpracováno
 
-- Nic. Milník winget je dokončený ve větvi `rozdeleni-a-kontroly-winget`.
+- Nic. Nastavení je hotové ve větvi `nastaveni`, zbývá ověřit spuštění po skutečném přihlášení do Windows.
 
 ## Další krok
 
-1. **Nastavení** (⚙ v hlavičce): spouštění po startu Windows přes zástupce ve složce Po spuštění, průhlednost (min. 50 %), motiv Podle Windows / Světlý / Tmavý s uložením.
-2. **Postranní panel** (vlastní spec): stálý pruh ikon vpravo, funguje jako záložky. Vždy je otevřený právě jeden panel, klik na jinou ikonu ho vymění, klik na stejnou ho nezavře. Velikost okna se **nemění**. Každý panel vlastní soubor v `ui/panels/`. Pořadí: Zprávy → Aplikace (převezme rychlé spuštění) → Hry (Steam) → Fotky a videa ze složky.
+1. **Postranní panel** (vlastní spec): stálý pruh ikon vpravo, funguje jako záložky. Vždy je otevřený právě jeden panel, klik na jinou ikonu ho vymění, klik na stejnou ho nezavře. Velikost okna se **nemění**. Každý panel vlastní soubor v `ui/panels/`. Pořadí: Zprávy → Aplikace (převezme rychlé spuštění) → Hry (Steam) → Fotky a videa ze složky.
 
 ## Otevřené otázky / slepé uličky
 
 - ❌ Syntax-check přes `ParseFile(..., [ref]$null, [ref]$null)` – chyby zahodí a vždy vypíše OK. Platný příkaz je v CLAUDE.md.
-- ❌ Instalace jako Scheduled Task – odstraněna, dashboard se spouští ručně. Automatické spouštění se vrátí v Nastavení, ale jen přes zástupce ve složce Po spuštění.
+- ❌ Instalace jako Scheduled Task – odstraněna, automatické spouštění řeší Nastavení přes zástupce ve složce Po spuštění.
 - Zaseknutý instalátor drží okno Software obsazené do restartu dashboardu (dotazy na winget mají limit 2 min, instalace záměrně ne). Možné řešení: tlačítko „Přestat sledovat“.

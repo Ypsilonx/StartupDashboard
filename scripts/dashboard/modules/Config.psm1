@@ -72,4 +72,38 @@ function Save-DashboardConfig {
     Set-Content -LiteralPath $ConfigPath -Value $json -Encoding UTF8
 }
 
-Export-ModuleMember -Function Get-DashboardConfig, Save-DashboardConfig
+<#
+.SYNOPSIS
+Přečte z konfigurace vzhled dashboardu a doplní výchozí hodnoty.
+
+.PARAMETER Config
+Hashtable z Get-DashboardConfig.
+
+.OUTPUTS
+System.Collections.Hashtable s klíči Theme ('System', 'Light', 'Dark') a Opacity (0.5 až 1).
+Chybějící nebo neplatná hodnota se nahradí výchozí.
+#>
+function Get-DashboardSettings {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [hashtable]$Config
+    )
+
+    $settings = @{ Theme = 'System'; Opacity = 0.94 }
+    $saved = $Config['settings']
+    if ($null -eq $saved) {
+        return $settings
+    }
+
+    if ($saved.PSObject.Properties['theme'] -and $saved.theme -in 'System', 'Light', 'Dark') {
+        $settings.Theme = [string]$saved.theme
+    }
+    $opacity = if ($saved.PSObject.Properties['opacity']) { $saved.opacity -as [double] } else { $null }
+    if ($null -ne $opacity) {
+        $settings.Opacity = [Math]::Clamp($opacity, 0.5, 1.0)
+    }
+    return $settings
+}
+
+Export-ModuleMember -Function Get-DashboardConfig, Save-DashboardConfig, Get-DashboardSettings
