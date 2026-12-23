@@ -32,6 +32,7 @@ Projekt je psaný v PowerShell + WinForms, bez externích knihoven.
 ## Struktura projektu
 
 ```text
+Spustit dashboard.cmd                # spuštění dvojklikem
 docs/
   dashboard-screenshot.png           # ukázkový screenshot pro README
 scripts/
@@ -82,7 +83,9 @@ tests/
 
 ## Rychlý start (manuální spuštění)
 
-Spusť dashboard přímo z rootu projektu:
+Dvojklikem na `Spustit dashboard.cmd` v kořeni projektu. Dvojklik na `.ps1` nefunguje, Windows ho otevírají ve starším PowerShellu 5.1.
+
+Z terminálu v kořeni projektu:
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\StartupInfo.ps1

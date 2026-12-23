@@ -28,6 +28,7 @@ Lint není, testy pokrývají jen čtení zpráv a knihovny Steamu (bez Pesteru)
 
 Vstupní wrapper → hlavní skript → UI soubory (`ui/`) → datové moduly (`modules/`):
 
+- `Spustit dashboard.cmd` — spuštění dvojklikem přes `pwsh` bez okna konzole.
 - `scripts/StartupInfo.ps1` — stabilní vstupní cesta, jen deleguje na `dashboard/StartupDashboard.ps1`.
 - `scripts/dashboard/StartupDashboard.ps1` — načte moduly a UI, vytvoří formulář a spodní lištu.
 - `scripts/dashboard/modules/*.psm1` — datová logika bez WinForms: `Config`, `Autostart` (zástupce ve složce Po spuštění), `Weather`, `News`, `SteamLibrary` (hry a obaly), `MediaLibrary` (fotky a videa, náhledy).

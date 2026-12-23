@@ -37,3 +37,4 @@ Nic. Spuštění po skutečném přihlášení do Windows se vyzkouší, až bud
 - ❌ Převod na exe – PS2EXE stojí na PowerShellu 5.1, skutečné exe by znamenalo přepis do C#. Není potřeba.
 - Drobnosti z revize, zatím neopravené: průhledné PNG má v náhledu černé pozadí; po zavření okna čeká skrytý proces na běžící úlohu; start bez připojení se sám nezopakuje.
 - ❌ Vlastní okno pro winget (kontroly, zavírání aplikací, překlad chyb, skrývání) – odstraněno. Chyby vznikají ve wingetu a v instalátorech, dashboard je uměl jen vysvětlit. Poslední verze je v commitu `e088ec8`.
+- Po spuštění přes F5 ve VS Code terminál z tlačítka Aktualizace nenašel `winget`, příčina neznámá (PATH konzole rozšíření je v pořádku). Ze `Spustit dashboard.cmd` funguje.

@@ -11,6 +11,13 @@ Otevře terminál, vypíše dostupné aktualizace a předepíše příkaz k jeji
 System.Void
 #>
 function Open-UpdatesTerminal {
+    # Terminál dědí PATH dashboardu a v té může složka s wingetem chybět (záleží, odkud byl spuštěn).
+    # Doplnit se musí tady, profil PowerShellu se načítá dřív než příkazy níž.
+    $wingetFolder = Join-Path -Path ([Environment]::GetFolderPath('LocalApplicationData')) -ChildPath 'Microsoft\WindowsApps'
+    if (($env:Path -split ';').TrimEnd('\') -notcontains $wingetFolder) {
+        $env:Path += ";$wingetFolder"
+    }
+
     # Text jde vložit až do běžícího příkazového řádku, proto se čeká na první nečinnost terminálu.
     $startup = @'
 winget upgrade
