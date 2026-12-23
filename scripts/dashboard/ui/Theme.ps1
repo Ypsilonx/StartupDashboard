@@ -145,6 +145,7 @@ $applyDashboardTheme = {
 
     Update-SideBarColors
     Update-GamesColors
+    Update-MediaColors
     $appsGroup.ForeColor = $script:Palette.TextPrimary
     $appsHintLabel.ForeColor = $script:Palette.TextSecondary
     $addQuickAppButton.BackColor = $script:Palette.ButtonBack

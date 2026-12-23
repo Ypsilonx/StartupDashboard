@@ -1,6 +1,6 @@
 # Panel Hry: obaly nainstalovaných her ze Steamu, kliknutí hru spustí.
 # Načítá se přes dot-sourcing ze StartupDashboard.ps1 a sdílí s ním proměnné.
-# Vyžaduje BackgroundJob.ps1, $statusLabel a $script:Palette.
+# Vyžaduje BackgroundJob.ps1, ImageTiles.ps1, $statusLabel a $script:Palette.
 
 # Velikost obalu (px), poměr stran obalů ve Steamu je 2:3. Vejdou se čtyři vedle sebe.
 $script:GameCoverSize = New-Object System.Drawing.Size(140, 210)
@@ -89,34 +89,10 @@ function Show-Games {
         [object[]]$Items
     )
 
-    $oldTiles = @($gamesPanel.Controls)
     $gamesPanel.SuspendLayout()
-    $gamesPanel.Controls.Clear()
-    foreach ($tile in $oldTiles) {
-        if ($null -ne $tile.Image) {
-            $tile.Image.Dispose()
-        }
-        $tile.Dispose()
-    }
-
+    Clear-ImageTiles -Panel $gamesPanel
     foreach ($item in $Items) {
-        $tile = New-Object System.Windows.Forms.Button
-        # Okraj kolem obalu je vidět jen po najetí myší jako modrý rámeček.
-        $tile.Size = New-Object System.Drawing.Size(($script:GameCoverSize.Width + 6), ($script:GameCoverSize.Height + 6))
-        $tile.Margin = New-Object System.Windows.Forms.Padding(2)
-        $tile.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
-        $tile.FlatAppearance.BorderSize = 0
-        $tile.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(54, 118, 189)
-        $tile.Cursor = [System.Windows.Forms.Cursors]::Hand
-        $tile.UseMnemonic = $false
-        $tile.AccessibleName = $item.Game.Name
-        $tile.Tag = $item.Game
-        if ($null -ne $item.Cover) {
-            $tile.Image = $item.Cover
-        }
-        else {
-            $tile.Text = $item.Game.Name
-        }
+        $tile = New-ImageTile -ImageSize $script:GameCoverSize -Image $item.Cover -Text $item.Game.Name -Tag $item.Game
         $played = if ($null -ne $item.Game.LastPlayed) { 'naposledy {0:d. M. yyyy}' -f $item.Game.LastPlayed } else { 'zatím nehráno' }
         $gamesToolTip.SetToolTip($tile, ('{0} ({1})' -f $item.Game.Name, $played))
         $tile.Add_Click($launchGame)

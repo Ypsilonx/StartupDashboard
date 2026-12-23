@@ -30,12 +30,12 @@ Vstupní wrapper → hlavní skript → UI soubory (`ui/`) → datové moduly (`
 
 - `scripts/StartupInfo.ps1` — stabilní vstupní cesta, jen deleguje na `dashboard/StartupDashboard.ps1`.
 - `scripts/dashboard/StartupDashboard.ps1` — načte moduly a UI, vytvoří formulář a spodní lištu.
-- `scripts/dashboard/modules/*.psm1` — datová logika bez WinForms: `Config`, `Autostart` (zástupce ve složce Po spuštění), `Weather`, `News`, `Winget` (seznam, upgrade, překlad kódů), `WingetChecks` (kontroly před upgradem, zavírání procesů), `SteamLibrary` (hry a obaly).
+- `scripts/dashboard/modules/*.psm1` — datová logika bez WinForms: `Config`, `Autostart` (zástupce ve složce Po spuštění), `Weather`, `News`, `Winget` (seznam, upgrade, překlad kódů), `WingetChecks` (kontroly před upgradem, zavírání procesů), `SteamLibrary` (hry a obaly), `MediaLibrary` (fotky a videa, náhledy).
 - `scripts/dashboard/ui/*.ps1` — WinForms UI. Na síť nesahá přímo (výjimka: `Start-Process` pro odkazy a nastavení).
   - `Theme`, `Header`, `WeatherPanel`, `SideBar` (pruh ikon, `Add-SidePanel`, `Show-SidePanel`), `DashboardRefresh` (stažení počasí a zpráv na pozadí), `SettingsWindow` (Nastavení), `WindowPosition` (monitor).
   - `SoftwareWindow` (okno a tabulka), `SoftwareJobs` (práce na pozadí, oznámení), `SoftwareUpgradeFlow` (kontrola → dotaz → zavření → upgrade).
-  - `panels/` — obsah pravé části, jeden panel = jeden soubor: `NewsPanel` (rozložení) + `NewsActions` (chování), `AppsPanel`, `GamesPanel`. Nový panel se zaregistruje v `StartupDashboard.ps1` (`-Load` = načtení až při prvním otevření a při „Obnovit dashboard“) a barvy dostane v `$applyDashboardTheme`.
-- `scripts/dashboard/DashboardConfig.json` — veřejná výchozí konfigurace (`location`, `newsFeeds`, `quickApps`, volitelně `settings`), jen neutrální lokalita.
+  - `panels/` — obsah pravé části, jeden panel = jeden soubor: `NewsPanel` (rozložení) + `NewsActions` (chování), `AppsPanel`, `GamesPanel`, `MediaPanel`. Dlaždice s obrázkem dělá společný `ImageTiles`. Nový panel se zaregistruje v `StartupDashboard.ps1` (`-Load` = načtení až při prvním otevření a při „Obnovit dashboard“) a barvy dostane v `$applyDashboardTheme`.
+- `scripts/dashboard/DashboardConfig.json` — veřejná výchozí konfigurace (`location`, `newsFeeds`, `quickApps`, volitelně `settings` a `mediaFolders`), jen neutrální lokalita.
 - `scripts/dashboard/DashboardConfig.local.json` — soukromá konfigurace (gitignore). Pokud existuje, má přednost; UI si aktivní cestu drží v `$script:ActiveConfigPath` a `Save-DashboardConfig` (přidání/odebrání aplikace) zapisuje **tam**, nikdy do veřejného souboru, pokud local existuje.
 - `scripts/dashboard/NewsCache.json` — generovaná cache zpráv (gitignore); při startu se zobrazí, pak proběhne online refresh.
 
@@ -53,6 +53,7 @@ Vstupní wrapper → hlavní skript → UI soubory (`ui/`) → datové moduly (`
 - **Zprávy**: RSS/Atom z konfigurace, parsované přes `[xml]` (RSS `<item>` i Atom `<entry>`).
 - **Software**: `winget upgrade --include-unknown` a `winget upgrade --id ... --exact --silent`. Výstup jde vždy do souboru a čte se jako UTF-8 (konzole mívá ibm852 a rozbila by diakritiku); tabulka se řeže podle pozic sloupců v anglické hlavičce. Při přesměrování winget nehlásí procenta. Modul `Microsoft.WinGet.Client` se nepoužívá, vynechával některé aplikace.
 - **Hry**: `libraryfolders.vdf` a `appmanifest_*.acf` ze složky Steamu, obaly z `appcache\librarycache\<appid>` (formát není oficiálně popsaný). Co není hra, skrývá `$script:HiddenSteamApps` v `SteamLibrary.psm1`. Spuštění přes `steam://rungameid/<appid>`.
+- **Fotky a videa**: náhledy přes `IShellItemImageFactory` (stejné jako v Průzkumníku). U souborů uložených jen v cloudu se bere jen náhled z mezipaměti, aby se nestahovaly. Soubory se nikdy nemění.
 - **Běžící aplikace**: složka z registru (`InstallLocation`, `DisplayIcon`) nebo MSIX balíčku, výjimky v `$script:KnownApps` ve `WingetChecks.psm1`. Procesy bez čitelné cesty (služby, správce) se párují podle názvu EXE ve složce. Co nejde zjistit, se hlásí jako „Nelze ověřit“, nikdy „OK“.
 
 ### Designová rozhodnutí

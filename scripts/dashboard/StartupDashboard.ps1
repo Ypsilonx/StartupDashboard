@@ -17,6 +17,7 @@ Add-Type -AssemblyName System.Drawing
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\Theme.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\WindowPosition.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\BackgroundJob.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\ImageTiles.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SettingsWindow.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareJobs.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SoftwareUpgradeFlow.ps1')
@@ -61,6 +62,7 @@ $mainPanel.BackColor = $script:Palette.FormBack
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\panels\NewsPanel.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\panels\AppsPanel.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\panels\GamesPanel.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\panels\MediaPanel.ps1')
 
 $bodyLayout = New-Object System.Windows.Forms.TableLayoutPanel
 $bodyLayout.Dock = 'Fill'
@@ -80,6 +82,7 @@ $bodyLayout.Padding = New-Object System.Windows.Forms.Padding(0, 10, 0, 10)
 Add-SidePanel -Id 'News' -Title 'Zprávy' -Icon ([string][char]0xE12A) -Control $newsGroup
 Add-SidePanel -Id 'Apps' -Title 'Aplikace' -Icon ([string][char]0xF0E2) -Control $appsGroup
 Add-SidePanel -Id 'Games' -Title 'Hry' -Icon ([string][char]0xE7FC) -Control $gamesGroup -Load { Start-GamesLoad }
+Add-SidePanel -Id 'Media' -Title 'Fotky a videa' -Icon ([string][char]0xEB9F) -Control $mediaGroup -Load { Start-MediaLoad }
 Show-SidePanel -Id 'News'
 
 $bottomPanel = New-Object System.Windows.Forms.Panel

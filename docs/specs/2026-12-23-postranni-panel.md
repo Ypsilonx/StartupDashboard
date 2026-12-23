@@ -1,6 +1,6 @@
 # Postranní panel
 
-Stav: schváleno 2026-12-23, hotové kroky 1 a 2
+Stav: hotovo 2026-12-23
 
 ## Cíl
 
@@ -52,8 +52,9 @@ Rychlé spuštění z levé části zmizí a uvolněné místo dostane předpov�
 - `ui/SideBar.ps1` – pruh ikon, `Add-SidePanel -Id -Title -Icon -Control [-Load]`, `Show-SidePanel -Id`
 - `ui/panels/` – `NewsPanel.ps1`, `NewsActions.ps1` (přesun), `AppsPanel.ps1` (z `QuickApps.ps1`), `GamesPanel.ps1`, `MediaPanel.ps1`
 - `ui/BackgroundJob.ps1` – `Start-BackgroundJob -ScriptBlock -ArgumentList -OnComplete`, načítání obsahu panelů
+- `ui/ImageTiles.ps1` – `New-ImageTile`, `Clear-ImageTiles`, dlaždice pro Hry a Fotky
 - `modules/SteamLibrary.psm1` – `Get-SteamCoverImage -Path -Size`, `Get-SteamGames` → Id, Name, LastPlayed, CoverPath
-- `modules/MediaLibrary.psm1` – `Get-MediaFiles -Folders -Limit`, `Get-MediaThumbnail -Path -Size`
+- `modules/MediaLibrary.psm1` – `Get-MediaFiles -Folders -Limit`, `Get-MediaThumbnail -Path -Size [-CacheOnly]`
 
 ## Body napojení
 
@@ -67,7 +68,3 @@ Každý krok je samostatně použitelný a po každém ukážu výsledek:
 1. Pruh ikon + Zprávy + Aplikace, větší předpověď.
 2. Hry.
 3. Fotky a videa, výběr složek tlačítkem „+ Přidat složku“ přímo v panelu.
-
-## Otevřené otázky
-
-1. Které složky s fotkami a videi chceš v panelu? Pro krok 1 a 2 to není potřeba.

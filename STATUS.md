@@ -6,13 +6,13 @@ Aktualizováno: 2026-12-23
 
 ## Cíl
 
-Osobní startup dashboard. Další milník: postranní panel.
+Osobní startup dashboard. Další milník: dokončit postranní panel a vyzkoušet v běžném provozu.
 
 ## Hotovo
 
 - Počasí (Open-Meteo + ČHMÚ) a 7denní předpověď.
 - RSS zprávy s anotací, filtrem zdrojů a lokální cache.
-- Postranní pruh ikon s panely Zprávy, Aplikace a Hry (přidání přes dialog, odebrání pravým klikem, ukládání do aktivní konfigurace).
+- Postranní pruh ikon s panely Zprávy, Aplikace, Hry a Fotky a videa (přidání přes dialog, odebrání pravým klikem, ukládání do aktivní konfigurace).
 - Bezrámečkové okno, světlý/tmavý motiv podle Windows + ruční přepínač.
 - Rozdělení skriptu na `modules/` a `ui/`.
 - Okno Software: kontroly před upgradem, zavření běžící aplikace, běh na pozadí, česky vysvětlené chyby, log; tlačítko Systém → `ms-settings:about`.
@@ -23,11 +23,12 @@ Osobní startup dashboard. Další milník: postranní panel.
 
 ## Rozpracováno
 
-- Postranní panel ve větvi `postranni-panel`: hotové kroky 1 a 2 (pruh ikon, Zprávy, Aplikace, Hry). Spuštění po skutečném přihlášení do Windows se vyzkouší, až bude aplikace hotová.
+- Postranní panel ve větvi `postranni-panel`: hotové všechny tři kroky, zbývá nezávislá revize a sloučení do `master`. Spuštění po skutečném přihlášení do Windows se vyzkouší, až bude aplikace hotová.
 
 ## Další krok
 
-1. **Postranní panel** podle `docs/specs/2026-12-23-postranni-panel.md`: krok 3 Fotky a videa. Ikona (Segoe MDL2 Assets) `EB9F`.
+1. Nezávislá revize větve `postranni-panel`, opravy, sloučení.
+2. Vyzkoušet spouštění po startu Windows.
 
 ## Otevřené otázky / slepé uličky
 
