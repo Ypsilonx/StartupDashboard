@@ -12,7 +12,7 @@ Osobní startup dashboard. Další milník: postranní panel.
 
 - Počasí (Open-Meteo + ČHMÚ) a 7denní předpověď.
 - RSS zprávy s anotací, filtrem zdrojů a lokální cache.
-- Rychlé spuštění aplikací (přidání přes dialog, odebrání pravým klikem, ukládání do aktivní konfigurace).
+- Postranní pruh ikon s panely Zprávy a Aplikace (přidání přes dialog, odebrání pravým klikem, ukládání do aktivní konfigurace).
 - Bezrámečkové okno, světlý/tmavý motiv podle Windows + ruční přepínač.
 - Rozdělení skriptu na `modules/` a `ui/`.
 - Okno Software: kontroly před upgradem, zavření běžící aplikace, běh na pozadí, česky vysvětlené chyby, log; tlačítko Systém → `ms-settings:about`.
@@ -23,11 +23,11 @@ Osobní startup dashboard. Další milník: postranní panel.
 
 ## Rozpracováno
 
-- Postranní panel: návrh čeká na schválení. Spuštění po skutečném přihlášení do Windows se vyzkouší, až bude aplikace hotová.
+- Postranní panel ve větvi `postranni-panel`: hotový krok 1 (pruh ikon, Zprávy, Aplikace). Spuštění po skutečném přihlášení do Windows se vyzkouší, až bude aplikace hotová.
 
 ## Další krok
 
-1. **Postranní panel** podle `docs/specs/2026-12-23-postranni-panel.md`: pruh ikon + Zprávy + Aplikace → Hry (Steam) → Fotky a videa.
+1. **Postranní panel** podle `docs/specs/2026-12-23-postranni-panel.md`: krok 2 Hry (Steam) → krok 3 Fotky a videa. Ikony (Segoe MDL2 Assets): Hry `E7FC`, Fotky `EB9F`.
 
 ## Otevřené otázky / slepé uličky
 

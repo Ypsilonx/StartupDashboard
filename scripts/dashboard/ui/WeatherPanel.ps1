@@ -1,6 +1,6 @@
 # Panel počasí: aktuální stav, podrobnosti a předpověď.
 # Načítá se přes dot-sourcing ze StartupDashboard.ps1 a sdílí s ním proměnné.
-# Vyžaduje $location a $quickAppsSection (načíst až po QuickApps.ps1).
+# Vyžaduje $location.
 
 <#
 .SYNOPSIS
@@ -36,11 +36,10 @@ $weatherGroup.BackColor = [System.Drawing.Color]::Transparent
 $weatherLayout = New-Object System.Windows.Forms.TableLayoutPanel
 $weatherLayout.Dock = 'Fill'
 $weatherLayout.BackColor = [System.Drawing.Color]::Transparent
-$weatherLayout.RowCount = 4
+$weatherLayout.RowCount = 3
 $weatherLayout.ColumnCount = 1
 [void]$weatherLayout.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::Absolute, 110)))
-[void]$weatherLayout.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::Absolute, 120)))
-[void]$weatherLayout.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::Absolute, 170)))
+[void]$weatherLayout.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::Absolute, 150)))
 [void]$weatherLayout.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::Percent, 100)))
 
 $weatherCurrentPanel = New-Object System.Windows.Forms.Panel
@@ -202,5 +201,4 @@ $forecastGrid.Add_SelectionChanged({ $forecastGrid.ClearSelection() })
 [void]$weatherLayout.Controls.Add($weatherCurrentPanel, 0, 0)
 [void]$weatherLayout.Controls.Add($weatherDetails, 0, 1)
 [void]$weatherLayout.Controls.Add($forecastGrid, 0, 2)
-[void]$weatherLayout.Controls.Add($quickAppsSection, 0, 3)
 [void]$weatherGroup.Controls.Add($weatherLayout)

@@ -22,7 +22,8 @@ Projekt je psaný v PowerShell + WinForms, bez externích knihoven.
 - Panel počasí s vizuální ikonou podle aktuálního počasí a 7denní předpovědí (scrollovatelná tabulka).
 - Panel zpráv z více RSS zdrojů (ČT24, Seznam Zprávy, České noviny/ČTK, Lupa, Root) s krátkou anotací článku v náhledovém panelu (klik vybere a zobrazí anotaci, dvojklik otevře článek v prohlížeči).
 - Filtrování zpráv podle zdroje (checkboxy + ALL jako výchozí).
-- Rychlé spuštění vybraných aplikací — ikony s jedním klikem spustí aplikaci, tlačítko "+ Přidat" přidá novou (ikona se vytáhne přímo z `.exe`/`.lnk`), pravým klikem jde aplikaci odebrat.
+- Postranní pruh ikon vpravo — přepíná panely Zprávy a Aplikace, velikost okna se nemění.
+- Panel Aplikace — dlaždice jedním klikem spustí aplikaci, tlačítko "+ Přidat" přidá novou (ikona se vytáhne přímo z `.exe`/`.lnk`), pravým klikem jde aplikaci odebrat.
 - Tlačítko "Systém" otevře systémové nastavení Windows (`ms-settings:about`) s HW/SW přehledem počítače.
 - Okno "Software" se seznamem aplikací s dostupnou novou verzí a upgradem přes winget:
   - předem upozorní, že aplikace běží, je nainstalovaná dvakrát nebo ji nejde ověřit, a nabídne její zavření,
@@ -46,10 +47,12 @@ scripts/
       Winget.psm1                    # seznam aktualizací, upgrade, překlad chyb
       WingetChecks.psm1              # kontroly před upgradem, zavírání aplikací
     ui/                              # WinForms okna a panely
-      Theme.ps1, Header.ps1, WeatherPanel.ps1, QuickApps.ps1
-      NewsPanel.ps1, NewsActions.ps1, DashboardRefresh.ps1
+      Theme.ps1, Header.ps1, WeatherPanel.ps1, SideBar.ps1
+      DashboardRefresh.ps1
       SettingsWindow.ps1, WindowPosition.ps1
       SoftwareWindow.ps1, SoftwareJobs.ps1, SoftwareUpgradeFlow.ps1
+      panels/                        # panely přepínané postranním pruhem
+        NewsPanel.ps1, NewsActions.ps1, AppsPanel.ps1
     DashboardConfig.json             # konfigurace lokality, RSS feedů a rychlého spuštění
     DashboardConfig.local.json       # volitelná soukromá konfigurace (není v gitu, má přednost)
     NewsCache.json                   # automaticky generovaná lokální cache zpráv
@@ -122,7 +125,7 @@ Doporučení pro přidání nového feedu:
 ]
 ```
 
-Nemusíš to editovat ručně — pohodlnější je tlačítko "+ Přidat" v panelu "Rychlé spuštění" (vybereš `.exe`/`.lnk` přes dialog), které si nastavení samo uloží zpátky do konfiguračního souboru. Odebrání jde přes pravý klik na ikonu aplikace.
+Nemusíš to editovat ručně — pohodlnější je tlačítko "+ Přidat" v panelu "Aplikace" (vybereš `.exe`/`.lnk` přes dialog), které si nastavení samo uloží zpátky do konfiguračního souboru. Odebrání jde přes pravý klik na dlaždici aplikace.
 
 ### Vzhled a poloha okna
 

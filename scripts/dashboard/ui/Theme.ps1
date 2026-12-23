@@ -143,8 +143,9 @@ $applyDashboardTheme = {
     $forecastGrid.ColumnHeadersDefaultCellStyle.ForeColor = $script:Palette.GridHeaderText
     $forecastGrid.Invalidate()
 
-    $quickAppsSection.BackColor = $script:Palette.SurfaceAlt
-    $quickAppsLabel.ForeColor = $script:Palette.TextSecondary
+    Update-SideBarColors
+    $appsGroup.ForeColor = $script:Palette.TextPrimary
+    $appsHintLabel.ForeColor = $script:Palette.TextSecondary
     $addQuickAppButton.BackColor = $script:Palette.ButtonBack
     $addQuickAppButton.ForeColor = $script:Palette.ButtonText
 

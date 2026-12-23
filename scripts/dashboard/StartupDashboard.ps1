@@ -55,21 +55,29 @@ $mainPanel.Padding = New-Object System.Windows.Forms.Padding(14)
 $mainPanel.BackColor = $script:Palette.FormBack
 
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\Header.ps1')
-. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\QuickApps.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SideBar.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\WeatherPanel.ps1')
-. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\NewsPanel.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\panels\NewsPanel.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\panels\AppsPanel.ps1')
 
 $bodyLayout = New-Object System.Windows.Forms.TableLayoutPanel
 $bodyLayout.Dock = 'Fill'
 $bodyLayout.BackColor = [System.Drawing.Color]::Transparent
-$bodyLayout.ColumnCount = 2
+$bodyLayout.ColumnCount = 3
 $bodyLayout.RowCount = 1
 $bodyLayout.Padding = New-Object System.Windows.Forms.Padding(0, 10, 0, 10)
 [void]$bodyLayout.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::Percent, 44)))
 [void]$bodyLayout.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::Percent, 56)))
+[void]$bodyLayout.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::Absolute, $script:SideBarWidth)))
 
 [void]$bodyLayout.Controls.Add($weatherGroup, 0, 0)
-[void]$bodyLayout.Controls.Add($newsGroup, 1, 0)
+[void]$bodyLayout.Controls.Add($sidePanelHost, 1, 0)
+[void]$bodyLayout.Controls.Add($sideBar, 2, 0)
+
+# Pořadí volání určuje pořadí ikon. První panel se otevře po startu.
+Add-SidePanel -Id 'News' -Title 'Zprávy' -Icon ([string][char]0xE12A) -Control $newsGroup
+Add-SidePanel -Id 'Apps' -Title 'Aplikace' -Icon ([string][char]0xF0E2) -Control $appsGroup
+Show-SidePanel -Id 'News'
 
 $bottomPanel = New-Object System.Windows.Forms.Panel
 $bottomPanel.Dock = 'Bottom'
@@ -116,7 +124,7 @@ $closeButton.ForeColor = $script:Palette.ButtonText
 [void]$mainPanel.Controls.Add($headerPanel)
 [void]$form.Controls.Add($mainPanel)
 
-. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\NewsActions.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\panels\NewsActions.ps1')
 
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\DashboardRefresh.ps1')
 

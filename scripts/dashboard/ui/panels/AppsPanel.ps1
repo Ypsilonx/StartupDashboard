@@ -1,4 +1,4 @@
-# Rychlé spuštění aplikací: dialog pro přidání, panel s ikonami a ukládání.
+# Panel Aplikace: dlaždice pro rychlé spuštění, dialog pro přidání a ukládání.
 # Načítá se přes dot-sourcing ze StartupDashboard.ps1 a sdílí s ním proměnné.
 # Vyžaduje $config a $script:ActiveConfigPath.
 
@@ -111,46 +111,45 @@ foreach ($quickApp in @($config.quickApps)) {
     $script:QuickApps.Add([PSCustomObject]@{ name = [string]$quickApp.name; path = [string]$quickApp.path })
 }
 
-# Panel s ikonami vybraných aplikací - žije ve stejném sloupci jako počasí, pod předpovědí,
-# v prostoru, který byl dřív jen prázdný (viz komentář u $forecastGrid v WeatherPanel.ps1).
-$quickAppsSection = New-Object System.Windows.Forms.Panel
-$quickAppsSection.Dock = 'Fill'
-$quickAppsSection.BackColor = $script:Palette.SurfaceAlt
-$quickAppsSection.Padding = New-Object System.Windows.Forms.Padding(8, 8, 8, 4)
+# Velikost dlaždice aplikace (px).
+$script:AppTileSize = New-Object System.Drawing.Size(116, 88)
 
-$quickAppsHeaderRow = New-Object System.Windows.Forms.Panel
-$quickAppsHeaderRow.Dock = 'Top'
-$quickAppsHeaderRow.Height = 28
-$quickAppsHeaderRow.BackColor = [System.Drawing.Color]::Transparent
+$appsGroup = New-Object System.Windows.Forms.GroupBox
+$appsGroup.Text = 'Aplikace'
+$appsGroup.Font = New-Object System.Drawing.Font('Segoe UI Semibold', 10)
+$appsGroup.BackColor = [System.Drawing.Color]::Transparent
 
-$quickAppsLabel = New-Object System.Windows.Forms.Label
-$quickAppsLabel.Text = 'Rychlé spuštění'
-$quickAppsLabel.Font = New-Object System.Drawing.Font('Segoe UI Semibold', 9)
-$quickAppsLabel.ForeColor = $script:Palette.TextSecondary
-$quickAppsLabel.BackColor = [System.Drawing.Color]::Transparent
-$quickAppsLabel.Dock = 'Left'
-$quickAppsLabel.AutoSize = $true
-$quickAppsLabel.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
+$appsHeaderRow = New-Object System.Windows.Forms.Panel
+$appsHeaderRow.Dock = 'Top'
+$appsHeaderRow.Height = 40
+$appsHeaderRow.Padding = New-Object System.Windows.Forms.Padding(8, 5, 8, 5)
+$appsHeaderRow.BackColor = [System.Drawing.Color]::Transparent
+
+$appsHintLabel = New-Object System.Windows.Forms.Label
+$appsHintLabel.Dock = 'Fill'
+$appsHintLabel.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+$appsHintLabel.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
 
 $addQuickAppButton = New-Object System.Windows.Forms.Button
 $addQuickAppButton.Text = '+ Přidat'
 $addQuickAppButton.Dock = 'Right'
-$addQuickAppButton.Size = New-Object System.Drawing.Size(90, 26)
+$addQuickAppButton.Width = 100
 $addQuickAppButton.BackColor = $script:Palette.ButtonBack
 $addQuickAppButton.ForeColor = $script:Palette.ButtonText
 
-[void]$quickAppsHeaderRow.Controls.Add($quickAppsLabel)
-[void]$quickAppsHeaderRow.Controls.Add($addQuickAppButton)
+[void]$appsHeaderRow.Controls.Add($appsHintLabel)
+[void]$appsHeaderRow.Controls.Add($addQuickAppButton)
 
 $quickAppsPanel = New-Object System.Windows.Forms.FlowLayoutPanel
 $quickAppsPanel.Dock = 'Fill'
+$quickAppsPanel.Padding = New-Object System.Windows.Forms.Padding(4)
 $quickAppsPanel.BackColor = [System.Drawing.Color]::Transparent
-$quickAppsPanel.FlowDirection = 'LeftToRight'
-$quickAppsPanel.WrapContents = $true
 $quickAppsPanel.AutoScroll = $true
 
-[void]$quickAppsSection.Controls.Add($quickAppsPanel)
-[void]$quickAppsSection.Controls.Add($quickAppsHeaderRow)
+$quickAppsToolTip = New-Object System.Windows.Forms.ToolTip
+
+[void]$appsGroup.Controls.Add($quickAppsPanel)
+[void]$appsGroup.Controls.Add($appsHeaderRow)
 
 $saveQuickApps = {
     try {
@@ -187,34 +186,40 @@ $quickAppLaunch = {
 
 $renderQuickApps = {
     $quickAppsPanel.Controls.Clear()
+    $appsHintLabel.Text = if ($script:QuickApps.Count -eq 0) {
+        'Zatím tu nic není. Aplikaci přidáš tlačítkem vpravo.'
+    }
+    else {
+        'Kliknutím spustíš, pravým tlačítkem odebereš.'
+    }
 
     foreach ($quickApp in $script:QuickApps) {
         $appButton = New-Object System.Windows.Forms.Button
-        $appButton.Size = New-Object System.Drawing.Size(34, 34)
-        $appButton.Margin = New-Object System.Windows.Forms.Padding(2)
+        $appButton.Size = $script:AppTileSize
+        $appButton.Margin = New-Object System.Windows.Forms.Padding(4)
         $appButton.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
         $appButton.FlatAppearance.BorderSize = 0
-        $appButton.Text = ''
+        $appButton.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+        $appButton.Text = [string]$quickApp.name
+        $appButton.UseMnemonic = $false
+        $appButton.AutoEllipsis = $true
+        $appButton.TextImageRelation = [System.Windows.Forms.TextImageRelation]::ImageAboveText
         $appButton.Tag = $quickApp
         $appButton.Cursor = [System.Windows.Forms.Cursors]::Hand
-        $appButton.BackColor = $script:Palette.ButtonBack
+        $appButton.BackColor = $script:Palette.GridHeaderBack
         $appButton.ForeColor = $script:Palette.ButtonText
 
         try {
             $extractedIcon = [System.Drawing.Icon]::ExtractAssociatedIcon([string]$quickApp.path)
             if ($extractedIcon) {
                 $appButton.Image = $extractedIcon.ToBitmap()
-                $appButton.ImageAlign = [System.Drawing.ContentAlignment]::MiddleCenter
             }
         }
         catch {
-            # Ikonu se nepodařilo vytáhnout (např. neexistující cesta) - zobrazíme aspoň zkratku názvu.
-            $appName = [string]$quickApp.name
-            $appButton.Text = $appName.Substring(0, [Math]::Min(2, $appName.Length))
+            # Bez ikony (např. neexistující cesta) zůstane na dlaždici jen název.
         }
 
-        $appToolTip = New-Object System.Windows.Forms.ToolTip
-        $appToolTip.SetToolTip($appButton, [string]$quickApp.name)
+        $quickAppsToolTip.SetToolTip($appButton, [string]$quickApp.path)
 
         $appContextMenu = New-Object System.Windows.Forms.ContextMenuStrip
         $removeMenuItem = $appContextMenu.Items.Add('Odebrat')
