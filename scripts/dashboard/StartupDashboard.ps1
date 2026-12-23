@@ -6,7 +6,9 @@ $ErrorActionPreference = 'Stop'
 Spustí hlavní dashboard s počasím, zprávami a přístupem k systému a softwaru.
 #>
 
-Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'Dashboard.Core.psm1') -Force
+foreach ($moduleName in @('Config', 'Weather', 'News', 'Winget')) {
+    Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "modules\$moduleName.psm1") -Force
+}
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
