@@ -8,6 +8,7 @@ Jednoduchý startup dashboard pro Windows, který po spuštění zobrazí:
 - počasí a 7denní předpověď pro vybranou lokalitu,
 - agregované zprávy z RSS s krátkou anotací,
 - rychlý přístup k vybraným aplikacím,
+- nainstalované hry ze Steamu a nejnovější fotky a videa,
 - rychlý přístup k systémovým informacím a aktualizacím aplikací přes winget.
 
 Projekt je psaný v PowerShell + WinForms, bez externích knihoven.
@@ -77,7 +78,7 @@ tests/
    git clone https://github.com/Ypsilonx/StartupDashboard.git
    ```
 
-3. Uprav si podle potřeby `scripts/dashboard/DashboardConfig.json` (viz sekce [Konfigurace](#konfigurace)).
+3. Pro vlastní lokalitu zkopíruj `scripts/dashboard/DashboardConfig.json` jako `DashboardConfig.local.json` a uprav ji tam (viz sekce [Konfigurace](#konfigurace)).
 
 Žádná další instalace, package manager ani administrátorská práva nejsou potřeba.
 
@@ -165,7 +166,7 @@ Pro vlastní nastavení vytvoř vedle něj soubor `scripts/dashboard/DashboardCo
 
 ## Typický provozní postup
 
-1. Uprav `DashboardConfig.json` (lokalita + feedy).
+1. Nastav lokalitu v `DashboardConfig.local.json`, zdroje zpráv v Nastavení (⚙) a aplikace v panelu Aplikace.
 2. Otestuj manuální spuštění `StartupInfo.ps1`.
 3. Při změně URL feedu nebo layoutu zkontroluj, že odkazy jdou otevřít tlačítkem "Otevřít článek".
 
@@ -177,7 +178,7 @@ Pro vlastní nastavení vytvoř vedle něj soubor `scripts/dashboard/DashboardCo
 
 - Nejsou data počasí/zpráv:
   - zkontroluj internetové připojení.
-  - ověř funkčnost URL v `DashboardConfig.json`.
+  - ověř funkčnost adres zdrojů v aktivní konfiguraci (`DashboardConfig.local.json`, pokud existuje, jinak `DashboardConfig.json`).
 
 ## Licence
 
