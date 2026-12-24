@@ -6,6 +6,7 @@
 $script:DashboardRefresh = @{
     Jobs = @{}      # běžící úlohy podle druhu: 'Weather', 'News'
     Errors = @()    # texty chyb posledního obnovení
+    NewsPending = $false    # zdroje se změnily během stahování, zprávy se stáhnou znovu
 }
 
 # Jak často se kontroluje, jestli úlohy doběhly (ms).
@@ -47,7 +48,7 @@ function Start-DashboardRefresh {
             Get-WeatherSnapshot -LocationName $location.name -Latitude ([double]$location.latitude) -Longitude ([double]$location.longitude)
         }
     }
-    $script:DashboardRefresh.Jobs['News'] = Start-ThreadJob -ArgumentList $moduleDirectory, @($config.newsFeeds) -ScriptBlock {
+    $script:DashboardRefresh.Jobs['News'] = Start-ThreadJob -ArgumentList $moduleDirectory, @($config.newsFeeds | Where-Object { Test-NewsFeedEnabled -Feed $_ }) -ScriptBlock {
         param($moduleDirectory, $feeds)
         $ErrorActionPreference = 'Stop'
         Import-Module (Join-Path $moduleDirectory 'News.psm1')
@@ -104,6 +105,53 @@ function Update-DashboardRefresh {
     else {
         'Stav: nepodařilo se načíst {0}' -f ($refresh.Errors -join ', ')
     }
+
+    if ($refresh.NewsPending) {
+        $refresh.NewsPending = $false
+        Start-DashboardRefresh -NewsOnly
+    }
+}
+
+<#
+.SYNOPSIS
+Promítne změnu zdrojů zpráv: přestaví filtr, zahodí zprávy z vypnutých zdrojů a stáhne nové.
+
+.OUTPUTS
+System.Void
+#>
+function Update-NewsSources {
+    Update-NewsSourceFilter
+    $script:AllNewsItems = @(Select-EnabledNewsItems -Items $script:AllNewsItems)
+    & $saveNewsToCache
+    & $renderNewsList
+
+    if ($script:DashboardRefresh.Jobs.Count -gt 0) {
+        $script:DashboardRefresh.NewsPending = $true
+    }
+    else {
+        Start-DashboardRefresh -NewsOnly
+    }
+}
+
+<#
+.SYNOPSIS
+Vybere zprávy ze zdrojů, které jsou v konfiguraci zapnuté.
+
+.PARAMETER Items
+Zprávy.
+
+.OUTPUTS
+Zprávy ze zapnutých zdrojů.
+#>
+function Select-EnabledNewsItems {
+    param(
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyCollection()]
+        [object[]]$Items
+    )
+
+    $enabledSources = @($config.newsFeeds | Where-Object { Test-NewsFeedEnabled -Feed $_ } | ForEach-Object { [string]$_.name })
+    $Items | Where-Object { $_.Source -in $enabledSources }
 }
 
 <#
@@ -125,7 +173,8 @@ function Show-NewsResult {
     # Bez toho by start bez připojení smazal i zprávy uložené z minula.
     $failedSources = @($Result.Errors | ForEach-Object Source)
     $kept = @($script:AllNewsItems | Where-Object { $_.Source -in $failedSources })
-    $script:AllNewsItems = @(@($Result.Items) + $kept | Sort-Object @{ Expression = { if ($null -eq $_.Published) { [datetime]::MinValue } else { $_.Published } }; Descending = $true })
+    # Zdroje se mohly v Nastavení změnit, zatímco stahování běželo.
+    $script:AllNewsItems = @(Select-EnabledNewsItems -Items (@($Result.Items) + $kept) | Sort-Object @{ Expression = { if ($null -eq $_.Published) { [datetime]::MinValue } else { $_.Published } }; Descending = $true })
     if ($Result.Items.Count -gt 0) {
         & $saveNewsToCache
     }

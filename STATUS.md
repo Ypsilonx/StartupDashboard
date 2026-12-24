@@ -2,7 +2,7 @@
 
 <!-- Přepisuje se na aktuální stav, není to deník. Max. ~30 řádků. -->
 
-Aktualizováno: 2026-12-23
+Aktualizováno: 2026-12-24
 
 ## Cíl
 
@@ -16,7 +16,7 @@ Osobní startup dashboard. Další milník: vyzkoušet v běžném provozu.
 - Bezrámečkové okno, světlý/tmavý motiv podle Windows + ruční přepínač.
 - Rozdělení skriptu na `modules/` a `ui/`.
 - Tlačítko Aktualizace → terminál s předepsaným `winget upgrade --all`; tlačítko Systém → `ms-settings:about`.
-- Nastavení: spouštění po startu Windows, motiv, monitor, zámek polohy okna.
+- Nastavení: spouštění po startu Windows, motiv, monitor, zámek polohy okna, zdroje zpráv (zapnout, přidat, odebrat).
 - Počasí a zprávy se stahují na pozadí a souběžně, okno při startu nezamrzá.
 - Soukromá konfigurace přes `DashboardConfig.local.json`.
 - Audit dokumentace (2026-10-17): CLAUDE.md aktualizovaný podle kódu, opravený syntax-check, README s URL repa, tento STATUS.md.

@@ -18,7 +18,7 @@ Projekt je psaný v PowerShell + WinForms, bez externích knihoven.
 
 - Bezrámečkové okno s vlastní hlavičkou — přesun tažením za hlavičku, tlačítka minimalizovat/zavřít.
 - Světlý/tmavý motiv — při startu se odvodí ze systémového nastavení Windows (pokud máš nastavené automatické přepínání motivu Windows v určitou hodinu, dashboard to zohlední při každém spuštění), dočasně jde přepnout tlačítkem ☀/☾ v hlavičce.
-- Nastavení (⚙ v hlavičce) — spouštění po startu Windows, motiv (podle Windows / světlý / tmavý), monitor, na kterém se okno otevře, a zámek polohy okna.
+- Nastavení (⚙ v hlavičce) — spouštění po startu Windows, motiv (podle Windows / světlý / tmavý), monitor, na kterém se okno otevře, zámek polohy okna a zdroje zpráv.
 - Panel počasí s vizuální ikonou podle aktuálního počasí a 7denní předpovědí (scrollovatelná tabulka).
 - Panel zpráv z více RSS zdrojů (ČT24, Seznam Zprávy, České noviny/ČTK, Lupa, Root) s krátkou anotací článku v náhledovém panelu (klik vybere a zobrazí anotaci, dvojklik otevře článek v prohlížeči).
 - Filtrování zpráv podle zdroje (checkboxy + ALL jako výchozí).
@@ -49,7 +49,7 @@ scripts/
     ui/                              # WinForms okna a panely
       Theme.ps1, Header.ps1, WeatherPanel.ps1, SideBar.ps1
       DashboardRefresh.ps1, BackgroundJob.ps1, ImageTiles.ps1
-      SettingsWindow.ps1, WindowPosition.ps1, UpdatesTerminal.ps1
+      SettingsWindow.ps1, NewsSourcesEditor.ps1, WindowPosition.ps1, UpdatesTerminal.ps1
       panels/                        # panely přepínané postranním pruhem
         NewsPanel.ps1, NewsActions.ps1, AppsPanel.ps1, GamesPanel.ps1
         MediaPanel.ps1
@@ -110,11 +110,13 @@ Konfigurační soubor: `scripts/dashboard/DashboardConfig.json`
 ```json
 "newsFeeds": [
   { "name": "ČT24 Domácí", "url": "https://ct24.ceskatelevize.cz/rss/domaci" },
-  { "name": "Seznam Zprávy", "url": "https://www.seznamzpravy.cz/rss" }
+  { "name": "Seznam Zprávy", "url": "https://www.seznamzpravy.cz/rss", "enabled": false }
 ]
 ```
 
-Doporučení pro přidání nového feedu:
+Nemusíš to editovat ručně. V Nastavení (⚙) zdroj zaškrtnutím zapneš nebo vypneš, tlačítkem "Přidat…" přidáš nový (adresa se nejdřív ověří) a "Odebrat" ho smaže. Změna platí hned po uložení. `enabled: false` znamená vypnutý zdroj, bez `enabled` je zapnutý.
+
+Při ruční úpravě:
 - URL musí vracet validní RSS/Atom.
 - Každý zdroj musí mít unikátní `name` (používá se ve filtru zdrojů).
 - Změna konfigurace se projeví po novém otevření dashboardu.
@@ -156,7 +158,7 @@ Pro vlastní nastavení vytvoř vedle něj soubor `scripts/dashboard/DashboardCo
 - Zprávy jsou řazené od nejnovějších po nejstarší.
 - Při startu se nejdřív zobrazí obsah `NewsCache.json` (pokud existuje) a následně proběhne online aktualizace na pozadí, okno jde mezitím používat.
 - Filtrování zpráv pracuje pouze nad lokálně načtenými daty (bez síťového volání).
-- Síťové načítání RSS probíhá jen při startu dashboardu a po kliknutí na "Obnovit zprávy" nebo "Obnovit dashboard".
+- Síťové načítání RSS probíhá jen při startu dashboardu, po změně zdrojů v Nastavení a po kliknutí na "Obnovit zprávy" nebo "Obnovit dashboard".
 - Příkaz předepsaný tlačítkem "Aktualizace" je na začátku `scripts/dashboard/ui/UpdatesTerminal.ps1`.
 - Motiv (světlý/tmavý) se čte z registru Windows (`AppsUseLightTheme`) při každém startu — žádný vlastní časovač na přepínání.
 - Spouštění po startu Windows zajišťuje zástupce `Startup dashboard.lnk` ve složce Po spuštění. Po přesunutí projektu volbu v Nastavení znovu zapni, zástupce vede na původní cestu.

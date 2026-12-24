@@ -119,7 +119,13 @@ function ConvertFrom-NewsXml {
         [int]$MaxItems
     )
 
-    $document = [xml]$Xml
+    try {
+        $document = [xml]$Xml
+    }
+    catch {
+        # Původní chyba obsahuje celý text stažené stránky.
+        throw 'Adresa nevrací RSS ani Atom.'
+    }
     if ($document.DocumentElement.LocalName -notin 'rss', 'feed', 'RDF') {
         throw 'Adresa nevrací RSS ani Atom.'
     }
@@ -198,4 +204,24 @@ function Get-NewsFeedItems {
     return [PSCustomObject]@{ Items = $items; Errors = $errors }
 }
 
-Export-ModuleMember -Function Get-NewsFeedItems, ConvertFrom-NewsXml
+<#
+.SYNOPSIS
+Zjistí, jestli se má zdroj stahovat.
+
+.PARAMETER Feed
+Zdroj z konfigurace. Bez vlastnosti enabled je zapnutý.
+
+.OUTPUTS
+System.Boolean
+#>
+function Test-NewsFeedEnabled {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [object]$Feed
+    )
+
+    return $null -eq $Feed.PSObject.Properties['enabled'] -or $Feed.enabled -ne $false
+}
+
+Export-ModuleMember -Function Get-NewsFeedItems, ConvertFrom-NewsXml, Test-NewsFeedEnabled

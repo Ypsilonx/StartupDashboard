@@ -33,9 +33,9 @@ Vstupní wrapper → hlavní skript → UI soubory (`ui/`) → datové moduly (`
 - `scripts/dashboard/StartupDashboard.ps1` — načte moduly a UI, vytvoří formulář a spodní lištu.
 - `scripts/dashboard/modules/*.psm1` — datová logika bez WinForms: `Config`, `Autostart` (zástupce ve složce Po spuštění), `Weather`, `News`, `SteamLibrary` (hry a obaly), `MediaLibrary` (fotky a videa, náhledy).
 - `scripts/dashboard/ui/*.ps1` — WinForms UI. Na síť nesahá přímo (výjimka: `Start-Process` pro odkazy, nastavení a terminál).
-  - `Theme`, `Header`, `WeatherPanel`, `SideBar` (pruh ikon, `Add-SidePanel`, `Show-SidePanel`), `DashboardRefresh` (stažení počasí a zpráv na pozadí), `SettingsWindow` (Nastavení), `WindowPosition` (monitor), `UpdatesTerminal` (terminál s předepsaným příkazem wingetu).
+  - `Theme`, `Header`, `WeatherPanel`, `SideBar` (pruh ikon, `Add-SidePanel`, `Show-SidePanel`), `DashboardRefresh` (stažení počasí a zpráv na pozadí), `SettingsWindow` (Nastavení), `NewsSourcesEditor` (zdroje zpráv v Nastavení), `WindowPosition` (monitor), `UpdatesTerminal` (terminál s předepsaným příkazem wingetu).
   - `panels/` — obsah pravé části, jeden panel = jeden soubor: `NewsPanel` (rozložení) + `NewsActions` (chování), `AppsPanel`, `GamesPanel`, `MediaPanel`. Dlaždice s obrázkem dělá společný `ImageTiles`. Nový panel se zaregistruje v `StartupDashboard.ps1` (`-Load` = načtení až při prvním otevření a při „Obnovit dashboard“) a barvy dostane v `$applyDashboardTheme`.
-- `scripts/dashboard/DashboardConfig.json` — veřejná výchozí konfigurace (`location`, `newsFeeds`, `quickApps`, volitelně `settings` a `mediaFolders`), jen neutrální lokalita.
+- `scripts/dashboard/DashboardConfig.json` — veřejná výchozí konfigurace (`location`, `newsFeeds` s volitelným `enabled`, `quickApps`, volitelně `settings` a `mediaFolders`), jen neutrální lokalita.
 - `scripts/dashboard/DashboardConfig.local.json` — soukromá konfigurace (gitignore). Pokud existuje, má přednost; UI si aktivní cestu drží v `$script:ActiveConfigPath` a `Save-DashboardConfig` (přidání/odebrání aplikace) zapisuje **tam**, nikdy do veřejného souboru, pokud local existuje.
 - `scripts/dashboard/NewsCache.json` — generovaná cache zpráv (gitignore); při startu se zobrazí, pak proběhne online refresh.
 

@@ -1,6 +1,6 @@
-# Okno Nastavení: spouštění po startu Windows, motiv, monitor a zámek polohy okna.
+# Okno Nastavení: spouštění po startu Windows, motiv, monitor, zámek polohy okna a zdroje zpráv.
 # Načítá se přes dot-sourcing ze StartupDashboard.ps1 a sdílí s ním proměnné.
-# Vyžaduje WindowPosition.ps1, Header.ps1, $form, $config, $script:ActiveConfigPath a $script:Settings.
+# Vyžaduje WindowPosition.ps1, Header.ps1, NewsSourcesEditor.ps1, DashboardRefresh.ps1, $form, $config, $script:ActiveConfigPath a $script:Settings.
 
 <#
 .SYNOPSIS
@@ -13,6 +13,8 @@ function Show-SettingsWindow {
     $originalMode = $script:CurrentThemeMode
     $originalLocation = $form.Location
     $autostartEnabled = Test-DashboardAutostart
+    $getEnabledFeeds = { @($config.newsFeeds | Where-Object { Test-NewsFeedEnabled -Feed $_ } | ForEach-Object { '{0}|{1}' -f $_.name, $_.url }) -join "`n" }
+    $originalFeeds = & $getEnabledFeeds
 
     $dialog = New-Object System.Windows.Forms.Form
     $dialog.Text = 'Nastavení'
@@ -21,7 +23,7 @@ function Show-SettingsWindow {
     $dialog.MaximizeBox = $false
     $dialog.MinimizeBox = $false
     $dialog.ShowInTaskbar = $false
-    $dialog.ClientSize = New-Object System.Drawing.Size(420, 294)
+    $dialog.ClientSize = New-Object System.Drawing.Size(420, 480)
     $dialog.Font = New-Object System.Drawing.Font('Segoe UI', 10)
 
     $autostartCheckBox = New-Object System.Windows.Forms.CheckBox
@@ -69,14 +71,17 @@ function Show-SettingsWindow {
     $lockCheckBox.Size = New-Object System.Drawing.Size(380, 26)
     $lockCheckBox.Checked = $script:Settings.LockPosition
 
+    $newsSourcesPanel = New-NewsSourcesEditor -Feeds @($config.newsFeeds)
+    $newsSourcesPanel.Location = New-Object System.Drawing.Point(20, 238)
+
     $saveButton = New-Object System.Windows.Forms.Button
     $saveButton.Text = 'Uložit'
-    $saveButton.Location = New-Object System.Drawing.Point(180, 242)
+    $saveButton.Location = New-Object System.Drawing.Point(180, 428)
     $saveButton.Size = New-Object System.Drawing.Size(105, 34)
 
     $cancelButton = New-Object System.Windows.Forms.Button
     $cancelButton.Text = 'Zrušit'
-    $cancelButton.Location = New-Object System.Drawing.Point(295, 242)
+    $cancelButton.Location = New-Object System.Drawing.Point(295, 428)
     $cancelButton.Size = New-Object System.Drawing.Size(105, 34)
     $cancelButton.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
 
@@ -86,6 +91,7 @@ function Show-SettingsWindow {
         foreach ($control in @($autostartCheckBox, $themeLabel, $monitorLabel, $monitorComboBox, $lockCheckBox) + $themeButtons) {
             $control.ForeColor = $script:Palette.TextPrimary
         }
+        Update-NewsSourcesEditorColors
         foreach ($button in $saveButton, $cancelButton) {
             $button.BackColor = $script:Palette.ButtonBack
             $button.ForeColor = $script:Palette.ButtonText
@@ -106,6 +112,7 @@ function Show-SettingsWindow {
     })
     $saveButton.Add_Click({
         $previousSettings = $config['settings']
+        $previousFeeds = $config['newsFeeds']
         try {
             $newSettings = @{
                 Theme = [string]($themeButtons | Where-Object { $_.Checked } | Select-Object -First 1).Tag
@@ -113,9 +120,11 @@ function Show-SettingsWindow {
                 LockPosition = $lockCheckBox.Checked
             }
             $config['settings'] = [PSCustomObject]@{ theme = $newSettings.Theme; monitor = $newSettings.Monitor; lockPosition = $newSettings.LockPosition }
+            $config['newsFeeds'] = @(Get-EditedNewsFeeds)
             Save-DashboardConfig -Config $config -ConfigPath $script:ActiveConfigPath
             $script:Settings = $newSettings
             $previousSettings = $config['settings']
+            $previousFeeds = $config['newsFeeds']
             if ($autostartCheckBox.Checked -ne $autostartEnabled) {
                 Set-DashboardAutostart -Enabled $autostartCheckBox.Checked
             }
@@ -123,6 +132,7 @@ function Show-SettingsWindow {
         }
         catch {
             $config['settings'] = $previousSettings
+            $config['newsFeeds'] = $previousFeeds
             [System.Windows.Forms.MessageBox]::Show(
                 $dialog,
                 ("Nastavení se nepodařilo uložit.`n`n{0}" -f $_.Exception.Message),
@@ -133,7 +143,7 @@ function Show-SettingsWindow {
         }
     })
 
-    $dialog.Controls.AddRange([System.Windows.Forms.Control[]](@($autostartCheckBox, $themeLabel) + $themeButtons + @($monitorLabel, $monitorComboBox, $lockCheckBox, $saveButton, $cancelButton)))
+    $dialog.Controls.AddRange([System.Windows.Forms.Control[]](@($autostartCheckBox, $themeLabel) + $themeButtons + @($monitorLabel, $monitorComboBox, $lockCheckBox, $newsSourcesPanel, $saveButton, $cancelButton)))
     $dialog.AcceptButton = $saveButton
     $dialog.CancelButton = $cancelButton
     & $applyDialogColors
@@ -147,6 +157,10 @@ function Show-SettingsWindow {
     else {
         $form.Location = $originalLocation
         Set-DashboardTheme -Mode $originalMode
+    }
+    # Mimo větev OK: zdroje jsou uložené i tehdy, když pak selhalo jen spouštění po startu a okno se zrušilo.
+    if ((& $getEnabledFeeds) -cne $originalFeeds) {
+        Update-NewsSources
     }
     $dialog.Dispose()
 }

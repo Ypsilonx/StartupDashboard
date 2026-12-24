@@ -18,6 +18,7 @@ Add-Type -AssemblyName System.Drawing
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\WindowPosition.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\BackgroundJob.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\ImageTiles.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'ui\NewsSourcesEditor.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\SettingsWindow.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ui\UpdatesTerminal.ps1')
 

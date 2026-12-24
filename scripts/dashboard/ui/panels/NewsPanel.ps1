@@ -1,6 +1,6 @@
 # Panel zpráv: rozložení, seznam, náhled anotace a filtr zdrojů.
 # Načítá se přes dot-sourcing ze StartupDashboard.ps1 a sdílí s ním proměnné.
-# Vyžaduje $config.
+# Vyžaduje $config a modul News.
 
 $script:NewsRowTextColor = $script:Palette.GridText
 
@@ -130,27 +130,51 @@ $refreshNewsButton.ForeColor = $script:Palette.ButtonText
 [void]$newsButtonPanel.Controls.Add($openNewsButton)
 [void]$newsButtonPanel.Controls.Add($refreshNewsButton)
 
-$filterCells = @()
-$filterCells += $allSourcesCheckBox
+<#
+.SYNOPSIS
+Sestaví filtr podle zapnutých zdrojů v konfiguraci. Zaškrtnuté zdroje, které zůstaly, nechá zaškrtnuté.
 
-$configuredSources = @($config.newsFeeds | ForEach-Object { [string]$_.name } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique)
-foreach ($sourceName in $configuredSources) {
-    $sourceCheckBox = New-Object System.Windows.Forms.CheckBox
-    $sourceCheckBox.Text = $sourceName
-    $sourceCheckBox.AutoSize = $true
-    $sourceCheckBox.BackColor = [System.Drawing.Color]::Transparent
-    $sourceCheckBox.ForeColor = $script:Palette.TextSecondary
-    $sourceCheckBox.Margin = New-Object System.Windows.Forms.Padding(6, 4, 6, 4)
-    $sourceCheckBox.Anchor = 'Left'
-    [void]$sourceFilterCheckBoxes.Add($sourceCheckBox)
-    $filterCells += $sourceCheckBox
+.OUTPUTS
+System.Void
+#>
+function Update-NewsSourceFilter {
+    $checkedSources = @($sourceFilterCheckBoxes | Where-Object { $_.Checked } | ForEach-Object { $_.Text })
+    $newsFilterGrid.SuspendLayout()
+    $newsFilterGrid.Controls.Clear()
+    foreach ($oldCheckBox in $sourceFilterCheckBoxes) {
+        $oldCheckBox.Dispose()
+    }
+    $sourceFilterCheckBoxes.Clear()
+
+    $sourceNames = @($config.newsFeeds | Where-Object { Test-NewsFeedEnabled -Feed $_ } | ForEach-Object { [string]$_.name } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique)
+    foreach ($sourceName in $sourceNames) {
+        $sourceCheckBox = New-Object System.Windows.Forms.CheckBox
+        $sourceCheckBox.Text = $sourceName
+        $sourceCheckBox.Checked = $sourceName -in $checkedSources
+        $sourceCheckBox.AutoSize = $true
+        $sourceCheckBox.BackColor = [System.Drawing.Color]::Transparent
+        $sourceCheckBox.ForeColor = $script:Palette.TextSecondary
+        $sourceCheckBox.Margin = New-Object System.Windows.Forms.Padding(6, 4, 6, 4)
+        $sourceCheckBox.Anchor = 'Left'
+        # $applyNewsFilter vzniká až v NewsActions.ps1, hledá se při kliknutí.
+        $sourceCheckBox.Add_CheckedChanged({ & $applyNewsFilter $false })
+        [void]$sourceFilterCheckBoxes.Add($sourceCheckBox)
+    }
+
+    $filterCells = @($allSourcesCheckBox) + $sourceFilterCheckBoxes.ToArray()
+    for ($index = 0; $index -lt $filterCells.Count; $index++) {
+        $row = [int]([Math]::Floor($index / 3))
+        $col = [int]($index % 3)
+        [void]$newsFilterGrid.Controls.Add($filterCells[$index], $col, $row)
+    }
+    $newsFilterGrid.ResumeLayout()
+
+    if (@($sourceFilterCheckBoxes | Where-Object { $_.Checked }).Count -eq 0) {
+        $allSourcesCheckBox.Checked = $true
+    }
 }
 
-for ($index = 0; $index -lt $filterCells.Count; $index++) {
-    $row = [int]([Math]::Floor($index / 3))
-    $col = [int]($index % 3)
-    [void]$newsFilterGrid.Controls.Add($filterCells[$index], $col, $row)
-}
+Update-NewsSourceFilter
 
 [void]$newsFilterSection.Controls.Add($filterLabel, 0, 0)
 [void]$newsFilterSection.Controls.Add($newsFilterGrid, 0, 1)

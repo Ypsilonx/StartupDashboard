@@ -164,12 +164,6 @@ $allSourcesCheckBox.Add_CheckedChanged({
     & $applyNewsFilter $true
 })
 
-foreach ($sourceCheckBox in $sourceFilterCheckBoxes) {
-    $sourceCheckBox.Add_CheckedChanged({
-        & $applyNewsFilter $false
-    })
-}
-
 $newsList.Add_SizeChanged({
     if ($newsList.Columns.Count -ge 3) {
         $sourceWidth = 140
